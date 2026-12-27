@@ -386,17 +386,63 @@ mod tests {
     fn authenticated_refresh_is_isolated_between_hosts() {
         let cfg = serde_json::from_value(json!({"address":"127.0.0.1"})).unwrap();
         let screen = Screen::new(&cfg, 7443);
-        for port in [443, 8443] {
-            screen
-                .control(Owner::new(port), grant(Uuid::new_v4()))
-                .unwrap();
-        }
+        let [a, b] = [443, 8443].map(|port| {
+            let id = Uuid::new_v4();
+            screen.control(Owner::new(port), grant(id)).unwrap();
+            id
+        });
         let mut t = screen.table.lock().unwrap();
-        let now = t.start;
-        let a = &mut t.quotas.get_mut(&443).unwrap().stale;
-        assert!(a.take(80, now));
-        assert!(!a.take(1, now));
-        assert!(t.quotas.get_mut(&8443).unwrap().stale.take(1, now));
+        let now = Instant::now();
+        let addr = "127.0.0.1:3210".parse().unwrap();
+        let other = "127.0.0.1:3211".parse().unwrap();
+        let request = |table: &Table, id, kind, nonce: &[u8]| {
+            let slot = &table.pairs[&id].ends[0];
+            stun::encode(
+                kind,
+                [1; 12],
+                &[
+                    (stun::USERNAME, slot.user.as_bytes()),
+                    (stun::REALM, REALM),
+                    (stun::NONCE, nonce),
+                    (stun::TRANSPORT, &[17, 0, 0, 0]),
+                ],
+                Some(&slot.key),
+            )
+        };
+        let first = t
+            .receive(
+                &stun::encode(stun::ALLOCATE, [0; 12], &[], None),
+                other,
+                now,
+            )
+            .unwrap();
+        let nonce = stun::Request::parse(&first.data)
+            .unwrap()
+            .get(stun::NONCE)
+            .unwrap();
+        let allocate = request(&t, b, stun::ALLOCATE, nonce);
+        let ready = t.receive(&allocate, other, now).unwrap();
+        assert_eq!(stun::number(&ready.data), stun::ALLOCATE | 0x100);
+
+        // The allocation still exists, but the original challenge has expired.
+        let later = now + Duration::from_secs(62);
+        let stale = request(&t, a, stun::REFRESH, b"expired");
+        for _ in 0..80 {
+            assert!(t.receive(&stale, addr, later).is_some());
+        }
+        assert!(t.receive(&stale, addr, later).is_none());
+        let renew = request(&t, b, stun::REFRESH, nonce);
+        let challenge = t.receive(&renew, other, later).unwrap();
+        let response = stun::Request::parse(&challenge.data).unwrap();
+        assert!(response.authenticated(&t.pairs[&b].ends[0].key));
+        assert_eq!(&response.get(stun::ERROR).unwrap()[2..4], &[4, 38]);
+        let retry = request(&t, b, stun::REFRESH, response.get(stun::NONCE).unwrap());
+        let accepted = t.receive(&retry, other, later).unwrap();
+        assert_eq!(stun::number(&accepted.data), stun::REFRESH | 0x100);
+        assert_eq!(
+            t.pairs[&b].ends[0].allocation.as_ref().unwrap().until,
+            later + TTL
+        );
     }
     #[test]
     fn burst_limits_refill_and_one_source_cannot_spend_the_global_budget() {

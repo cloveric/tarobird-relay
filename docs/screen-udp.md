@@ -1,6 +1,6 @@
 # 屏幕 UDP 加速 · Screen UDP
 
-普通聊天、文件、屏幕控制和首帧继续走 TCP。只有在 TaroBird 开启远程屏幕、用户授权观看且两端都支持时，画面才会尝试切到 WebRTC。加速失败时由 TaroBird 回到 TCP。中继默认只监听 TCP。
+中继默认只监听 TCP。普通聊天、文件、屏幕授权和首帧继续走 TCP。开启加速、观看者获得授权且两端都支持时，画面可以切到 WebRTC。已有控制权限的用户还可以通过 WebRTC 数据通道发送输入。UDP 断开时画面会尝试回到 TCP，控制可能暂停，需要重新点击控制。旧版查看器在控制期间可能保持 TCP，结束控制后再试。
 
 ## 新建
 
@@ -45,12 +45,12 @@ docker compose -f compose.yaml -f compose.udp.yaml up -d --build
 
 ## English operator notes
 
-Screen video can use WebRTC over UDP after the first TCP frame. This is opt-in. Use the full [setup guide](setup.md), substituting the first command above for credential preparation. Existing installations can retain their keys and merge the example object. Replace the example address with your reachable VPS IPv4 and the placeholder with a registered tunnel certificate fingerprint. Omitting the list permits **all** configured Hosts. Keep the normal TCP ports and allow UDP on the same tunnel port for both peers. With Docker, include both Compose files. Check local status, moving video, the selected route, per-Host byte counters and TCP recovery. To roll back, disable acceleration in TaroBird, remove the object and UDP mapping, and close the UDP firewall rule during maintenance.
+Screen video can use WebRTC over UDP after the first TCP frame. With permission, screen input can also use the encrypted data channel. Control may pause when the video returns to TCP. Older viewers may defer rejoining UDP while controlling. This is opt-in. Use the full [setup guide](setup.md), substituting the first command above for credential preparation. Existing installations can retain their keys and merge the example object. Replace the example address with your reachable VPS IPv4 and the placeholder with a registered tunnel certificate fingerprint. Omitting the list permits **all** configured Hosts. Keep the normal TCP ports and allow UDP on the same tunnel port for both peers. With Docker, include both Compose files. Check local status, moving video, the selected route, per-Host byte counters and TCP recovery. To roll back, disable acceleration in TaroBird, remove the object and UDP mapping, and close the UDP firewall rule during maintenance.
 
 ## 多个 IPv4 和共用入口
 
 一台 VPS 上有多个 IPv4 时，先从外网确认 UDP 回包的源地址和公布的地址一致。监听全部网卡时，系统可能从另一地址回包。原生部署可把 `tunnelHost` 设为对应的本机网卡 IPv4。它也会改变 TCP 隧道的监听范围，先在独立端口验证所有主机还能接入。若有地址转换或容器网络，请在宿主机核对端口映射和回程地址，容器内不要填写未分配给它的公网地址。仅看到 `listening` 不能证明外网能收到回包。
 
-可选的 `screenUdp.maxRepliesPerSecond` 设置匿名探测和认证挑战的限速，两类应答各自默认每秒 2500 次，每类可调范围 200 到 5000。每类还有独立的来源限制。通过认证的过期凭据挑战按主机单独限速。调高限速会增加应答流量，日常部署建议保留默认值。
+可选的 `screenUdp.maxRepliesPerSecond` 设置匿名探测和认证挑战的限速，两类应答各自默认每秒 2500 次，每类可调范围 200 到 5000。每类还有独立的来源限制。通过认证的过期凭据挑战按主机单独限速。调高限速会增加应答流量，日常部署建议保留默认值。回退到不识别 `maxRepliesPerSecond` 的版本时，请恢复原配置，或先从副本删除该字段并验证。
 
-On a multi-address VPS, verify externally that UDP replies come from the advertised address. With a native service, bind `tunnelHost` to the matching local IPv4 if necessary. This changes the TCP tunnel binding too. For containers or NAT, verify both the port mapping and the return route. The optional `screenUdp.maxRepliesPerSecond` limits anonymous discovery and authentication challenges separately to 2500 replies per second each by default (200–5000). Authenticated stale nonce responses have a separate budget per Host.
+On a multi-address VPS, verify externally that UDP replies come from the advertised address. With a native service, bind `tunnelHost` to the matching local IPv4 if necessary. This changes the TCP tunnel binding too. For containers or NAT, verify both the port mapping and the return route. The optional `screenUdp.maxRepliesPerSecond` limits anonymous discovery and authentication challenges separately to 2500 replies per second each by default (200–5000). Authenticated stale nonce responses have a separate budget per Host. Restore the original configuration or remove `maxRepliesPerSecond` from a copy before rolling back to an older relay that rejects unknown fields.
