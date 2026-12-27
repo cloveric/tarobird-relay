@@ -6,9 +6,15 @@ if ! openssl version 2>/dev/null | awk '$1=="OpenSSL" && $2+0>=3 {ok=1} END{exit
   echo 'OpenSSL 3 or newer required. Check PATH, including the PATH of any scheduled task.' >&2
   exit 1
 fi
-test "$#" = 2 || { echo 'usage: sh deploy/prepare.sh <DNS-name-or-IPv4> <new-private-directory>' >&2; exit 2; }
+{ test "$#" = 2 || { test "$#" = 4 && test "$3" = --screen-udp; }; } || { echo 'usage: sh deploy/prepare.sh <DNS-name-or-IPv4> <new-private-directory> [--screen-udp IPv4]' >&2; exit 2; }
 endpoint=$1
 dest=$2
+udp=
+if test "$#" = 4; then
+  case "$4" in ''|*[!0-9.]*) echo 'expected a numeric screen IPv4 address' >&2; exit 2 ;; esac
+  printf '%s\n' "$4" | awk -F. 'NF!=4||$1==0||$1>=224{exit 1}{for(i=1;i<=NF;i++)if($i!~/^(0|[1-9][0-9]?[0-9]?)$/||$i>255)exit 1}' || exit 2
+  udp=$4
+fi
 case "$endpoint" in
   ''|*[!a-zA-Z0-9.-]*) echo "expected a DNS name or IPv4 address" >&2; exit 2 ;;
 esac
@@ -64,6 +70,10 @@ printf '%s\n' "$pin" | grep -Eq '^([a-fA-F0-9]{2}:){31}[a-fA-F0-9]{2}$'
 # The public TLS key stays with the Hub. Only the CSR goes to the certificate issuer.
 openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj '/' \
   -addext "subjectAltName=$kind:$endpoint" -keyout host/hub.key -out host/hub.csr
+screen=
+if test -n "$udp"; then
+  screen=$(printf '  "screenUdp": {"address":"%s","hosts":["%s"]},' "$udp" "$pin")
+fi
 cat >vps/relay.json <<JSON
 {
   "serverName": "$endpoint",
@@ -71,6 +81,7 @@ cat >vps/relay.json <<JSON
   "tunnelPort": 7443,
   "healthPort": 19878,
   "maxConnections": 128,
+$screen
   "clientFingerprint256": "$pin",
   "tls": {"ca":"tunnel-ca.pem","cert":"tunnel-server.pem","key":"tunnel-server.key"}
 }

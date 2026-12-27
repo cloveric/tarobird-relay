@@ -1,5 +1,6 @@
 use crate::{
     config::{CONTROL, Config, DATA, POOL},
+    screen::{Owner, Screen},
     stream::{self, OPEN, Tunnel},
 };
 use anyhow::{Context, Result, bail, ensure};
@@ -49,6 +50,7 @@ enum Control {
     Probe(oneshot::Sender<watch::Receiver<u64>>),
 }
 struct Session {
+    udp: Option<(Arc<Screen>, Owner)>,
     source: bool,
     max_idle: usize,
     queue: Mutex<Queue>,
@@ -57,6 +59,7 @@ struct Session {
     stop: watch::Sender<bool>,
 }
 pub struct Host {
+    udp: Option<Arc<Screen>>,
     pub port: u16,
     name: String,
     pub slots: Arc<Semaphore>,
@@ -69,10 +72,11 @@ pub struct Host {
     active: Arc<Semaphore>,
 }
 impl Host {
-    pub fn new(port: u16, cfg: &Config) -> Self {
+    pub fn new(port: u16, cfg: &Config, udp: Option<Arc<Screen>>) -> Self {
         let cap = cfg.max_connections;
         Self {
             port,
+            udp,
             name: cfg.server_name.clone(),
             capacity: cap,
             burst: Semaphore::new(1),
@@ -148,6 +152,11 @@ impl Host {
         if CONTROL.contains(&proto) {
             let (frames, rx) = mpsc::channel(self.capacity.min(512) + 4);
             let session = Arc::new(Session {
+                udp: self
+                    .udp
+                    .as_ref()
+                    .filter(|_| CONTROL[..2].contains(&proto))
+                    .map(|s| (s.clone(), Owner::new(self.port))),
                 source: proto != CONTROL[3],
                 max_idle: if proto == CONTROL[0] && self.capacity >= 16 {
                     (self.capacity / 8).min(4)
@@ -274,6 +283,9 @@ impl Drop for Remove {
 impl Session {
     fn close(&self) {
         self.stop.send_replace(true);
+        if let Some((udp, owner)) = &self.udp {
+            udp.disconnect(*owner);
+        }
         *self.queue.lock().unwrap() = Queue::default();
     }
 
@@ -324,6 +336,7 @@ impl Session {
                 let frame: Value = serde_json::from_slice(
                     &timeout_at(deadline, stream::line(&mut read, 8192)).await??,
                 )?;
+                ensure!(!*self.stop.borrow(), "stale session");
                 if frame == json!({"type":"ping"}) {
                     self.frames
                         .try_send(Control::Frame(json!({"type":"pong"})))
@@ -331,6 +344,12 @@ impl Session {
                 } else if frame == json!({"type":"pong"}) {
                     deadline = Instant::now() + Duration::from_secs(45);
                     self.pong.send_modify(|n| *n = n.wrapping_add(1));
+                } else if let Some((udp, owner)) = &self.udp {
+                    if let Some(reply) = udp.control(*owner, frame)? {
+                        self.frames
+                            .try_send(Control::Frame(reply))
+                            .map_err(|_| anyhow::anyhow!("control overloaded"))?;
+                    }
                 } else {
                     bail!("invalid control frame")
                 }
@@ -338,6 +357,10 @@ impl Session {
         };
         let outgoing = async {
             stream::send(&mut write, b"{\"type\":\"ready\"}\n").await?;
+            if let Some((udp, _)) = &self.udp {
+                let frame = udp.ready();
+                stream::send(&mut write, format!("{frame}\n").as_bytes()).await?;
+            }
             if self.max_idle > 0 {
                 let frame = json!({"type":"pool-ready","maxIdle":self.max_idle});
                 stream::send(&mut write, format!("{frame}\n").as_bytes()).await?;

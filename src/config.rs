@@ -43,6 +43,8 @@ pub struct Config {
     pub max_connections: usize,
     #[serde(default = "total")]
     pub max_total_connections: usize,
+    #[serde(default, deserialize_with = "present")]
+    pub screen_udp: Option<ScreenConfig>,
     tls: TlsFiles,
 }
 #[derive(Deserialize)]
@@ -58,6 +60,32 @@ struct TlsFiles {
     cert: PathBuf,
     key: PathBuf,
 }
+// Reject explicit null (especially for hosts) rather than broadening access.
+fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+    d: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(d).map(Some)
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScreenConfig {
+    pub address: std::net::Ipv4Addr,
+    #[serde(default, deserialize_with = "present")]
+    hosts: Option<Vec<String>>,
+    #[serde(default = "default_rate")]
+    pub max_host_bitrate_mbps: f64,
+}
+fn default_rate() -> f64 {
+    10.
+}
+impl ScreenConfig {
+    pub fn allows(&self, pin: [u8; 32]) -> bool {
+        self.hosts
+            .as_ref()
+            .is_none_or(|list| list.iter().any(|x| fingerprint(x).ok() == Some(pin)))
+    }
+}
+
 fn bind() -> IpAddr {
     [0, 0, 0, 0].into()
 }
@@ -136,7 +164,7 @@ impl Config {
             ensure!(port != 0 && ports.insert(port), "invalid or duplicate port");
         }
         let mut pins = HashSet::new();
-        std::iter::once((self.public_port, &self.client_fingerprint256))
+        let routes = std::iter::once((self.public_port, &self.client_fingerprint256))
             .chain(
                 self.additional_hosts
                     .iter()
@@ -151,7 +179,30 @@ impl Config {
                 ensure!(pins.insert(pin), "each host needs its own certificate");
                 Ok((port, pin))
             })
-            .collect()
+            .collect::<Result<Vec<_>>>()?;
+        if let Some(udp) = &self.screen_udp {
+            ensure!(
+                self.tunnel_host.is_ipv4()
+                    && !udp.address.is_unspecified()
+                    && !udp.address.is_multicast()
+                    && !udp.address.is_broadcast(),
+                "screenUdp requires an IPv4 tunnel listener and a unicast address"
+            );
+            ensure!(
+                (1.0..=200.0).contains(&udp.max_host_bitrate_mbps),
+                "maxHostBitrateMbps must be 1..200"
+            );
+            if let Some(hosts) = &udp.hosts {
+                ensure!(
+                    (1..=32).contains(&hosts.len()),
+                    "expected 1..32 screen hosts"
+                );
+                for name in hosts {
+                    ensure!(pins.contains(&fingerprint(name)?), "unknown screen host");
+                }
+            }
+        }
+        Ok(routes)
     }
     pub fn acceptor(&self) -> Result<TlsAcceptor> {
         let provider = Arc::new(default_provider());
@@ -211,10 +262,36 @@ mod tests {
     }
     #[test]
     fn unknown_features_are_not_silently_ignored() {
-        for key in ["screenUdp", "localTls", "publicPorts"] {
+        for key in ["localTls", "publicPorts"] {
             let mut v = base();
             v[key] = json!({});
             assert!(serde_json::from_value::<Config>(v).is_err());
+        }
+    }
+    #[test]
+    fn screen_is_opt_in_and_restricted_to_configured_hosts() {
+        let mut v = base();
+        v["screenUdp"] = json!({"address":"192.0.2.1","hosts":[vec!["AB";32].join(":")]});
+        let c: Config = serde_json::from_value(v.clone()).unwrap();
+        c.routes().unwrap();
+        let udp = c.screen_udp.unwrap();
+        assert!(udp.allows([171; 32]));
+        assert!(!udp.allows([172; 32]));
+        assert_eq!(udp.max_host_bitrate_mbps, 10.);
+        for bad in [
+            json!(null),
+            json!({}),
+            json!({"address":"0.0.0.0"}),
+            json!({"address":"127.0.0.1","hosts":null}),
+            json!({"address":"127.0.0.1","hosts":[]}),
+            json!({"address":"127.0.0.1","hosts":[vec!["ac";32].join(":")]}),
+            json!({"address":"127.0.0.1","maxHostBitrateMbps":0}),
+            json!({"address":"127.0.0.1","maxHostBitrateMbps":201}),
+        ] {
+            v["screenUdp"] = bad;
+            if let Ok(cfg) = serde_json::from_value::<Config>(v.clone()) {
+                assert!(cfg.routes().is_err());
+            }
         }
     }
     #[test]

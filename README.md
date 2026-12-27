@@ -46,8 +46,8 @@ tarobird-relay --config /etc/tarobird-relay/relay.json --status
 | 自建 TCP 隧道 | 支持控制协议 v1–v4、按需建连、v4 预热、来源地址和 IP 无 SNI 连接 |
 | 一台 VPS 多台主机 | 最多 32 台，每台独立公网端口与证书指纹，共享一个隧道入口 |
 | 控制连接丢失 | 释放旧的等待项和预热连接。已配对的数据流可继续，前提是数据连接本身和两端仍然存活 |
-| 远程屏幕 | 保留现有 TCP 路径，不要求开放 UDP。暂不提供可选屏幕 UDP 加速 |
-| 其他产品功能 | 不提供托管中继账号、任意 TCP 转发或同端口网站 `localTls` 分流。含 `screenUdp`、`localTls` 等不支持字段的配置会明确报错 |
+| 远程屏幕 | 默认 TCP，可选[屏幕 UDP 加速](docs/screen-udp.md)，按主机授权 |
+| 其他产品功能 | 不提供托管中继账号、任意 TCP 转发或同端口网站 `localTls` 分流。含 `localTls` 等不支持字段的配置会明确报错 |
 
 本仓库只提供自建中继。设备配对、线路选择和远程控制授权仍在 [TaroBird](https://github.com/cloveric/tarobird) 内管理。已依赖额外功能的用户请保留原线路。
 

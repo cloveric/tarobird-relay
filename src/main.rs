@@ -1,5 +1,6 @@
 mod config;
 mod relay;
+mod screen;
 mod stream;
 use anyhow::{Context, Result, bail, ensure};
 use config::Config;
@@ -79,6 +80,8 @@ struct State {
     hosts: Vec<Arc<Host>>,
     tunnel: u16,
     health: Option<u16>,
+    screen: Option<Arc<screen::Screen>>,
+    udp_configured: bool,
 }
 impl State {
     fn snapshot(&self) -> Value {
@@ -90,10 +93,19 @@ impl State {
                 .sum::<u64>()
         };
         let connected = routes.iter().filter(|r| r["connected"] == true).count();
-        json!({"service":"tarocub-relay","version":env!("CARGO_PKG_VERSION"),
+        let mut out = json!({"service":"tarocub-relay","version":env!("CARGO_PKG_VERSION"),
             "publicPort":routes[0]["publicPort"],"connected":routes[0]["connected"],
             "connections":connected as u64+sum("standby")+sum("pending")+2*sum("active"),
-            "pending":sum("pending"),"hosts":routes,"tunnelPort":self.tunnel,"healthPort":self.health})
+            "pending":sum("pending"),"hosts":routes,"tunnelPort":self.tunnel,"healthPort":self.health});
+        if self.udp_configured {
+            let screen = &self.screen;
+            let rows=self.hosts.iter().map(|host|{
+                let (bytes,drops,pairs)=screen.as_ref().map(|s|s.usage(host.port)).unwrap_or_default();
+                json!({"publicPort":host.port,"bytesForwarded":bytes,"droppedPackets":drops,"pairs":pairs})
+            }).collect::<Vec<_>>();
+            out["screenUdp"] = json!({"listening":screen.is_some(),"hosts":rows});
+        }
+        out
     }
     async fn serve_health(&self, mut tcp: TcpStream) -> Result<()> {
         let mut reader = BufReader::new(&mut tcp);
@@ -167,6 +179,22 @@ async fn accept(listener: &TcpListener) -> (TcpStream, IpAddr) {
     }
 }
 async fn serve(cfg: Config, acceptor: tokio_rustls::TlsAcceptor) -> Result<()> {
+    let mut tasks = JoinSet::<()>::new();
+    let screen = if let Some(settings) = &cfg.screen_udp {
+        match tokio::net::UdpSocket::bind((cfg.tunnel_host, cfg.tunnel_port)).await {
+            Ok(socket) => {
+                let relay = screen::Screen::new(settings, cfg.tunnel_port);
+                tasks.spawn(relay.clone().run(socket));
+                Some(relay)
+            }
+            Err(_) => {
+                eprintln!("Screen UDP unavailable on the tunnel port. Continuing with TCP.");
+                None
+            }
+        }
+    } else {
+        None
+    };
     let mut routes = HashMap::new();
     let mut listeners = Vec::new();
     let mut hosts = Vec::new();
@@ -174,7 +202,11 @@ async fn serve(cfg: Config, acceptor: tokio_rustls::TlsAcceptor) -> Result<()> {
         let listener = TcpListener::bind((cfg.public_host, port))
             .await
             .with_context(|| format!("cannot bind public port {port}"))?;
-        let host = Arc::new(Host::new(port, &cfg));
+        let udp = screen
+            .as_ref()
+            .filter(|_| cfg.screen_udp.as_ref().is_some_and(|x| x.allows(pin)))
+            .cloned();
+        let host = Arc::new(Host::new(port, &cfg, udp));
         routes.insert(pin, host.clone());
         hosts.push(host.clone());
         listeners.push((listener, host));
@@ -182,7 +214,6 @@ async fn serve(cfg: Config, acceptor: tokio_rustls::TlsAcceptor) -> Result<()> {
     let tunnel = TcpListener::bind((cfg.tunnel_host, cfg.tunnel_port))
         .await
         .context("cannot bind tunnel port")?;
-    let mut tasks = JoinSet::<()>::new();
     if let Some(port) = cfg.health_port {
         let health = TcpListener::bind(("127.0.0.1", port))
             .await
@@ -191,6 +222,8 @@ async fn serve(cfg: Config, acceptor: tokio_rustls::TlsAcceptor) -> Result<()> {
             hosts,
             tunnel: cfg.tunnel_port,
             health: Some(port),
+            screen,
+            udp_configured: cfg.screen_udp.is_some(),
         });
         tasks.spawn(async move {
             let slots = Arc::new(Semaphore::new(8));

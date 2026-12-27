@@ -3,4 +3,6 @@
 !Cargo.toml
 !src/
 !src/*.rs
+!src/screen/
+!src/screen/*.rs
 !LICENSE
