@@ -13,6 +13,10 @@ while test "$#" -gt 0; do
     --csr) csr=$2;shift ;;
     --fullchain-path) cert=$2;shift ;;
     --ip-address|-d) test "$2" = "$endpoint";shift ;;
+    --preferred-profile) test "$2" = shortlived;shift ;;
+    --chain-path|--cert-path|-w) test -n "$2";shift ;;
+    certonly|--non-interactive|--webroot) ;;
+    *) exit 2 ;;
   esac
   shift
 done
@@ -24,6 +28,20 @@ MOCK
 chmod 700 "$root/bin/certbot"
 export PATH="$root/bin:$PATH"
 export base calls endpoint
+# A missing prerequisite or a failed key generation must not block a retry.
+cat >"$root/bin/openssl" <<'TOOL'
+#!/bin/sh
+test "$1" = version || exit 1
+echo "$TOOL_VERSION"
+TOOL
+chmod 700 "$root/bin/openssl"
+for TOOL_VERSION in "LibreSSL 3.3.6" "OpenSSL 3.0"; do
+  export TOOL_VERSION
+  if sh deploy/prepare.sh relay.test "$root/retry" 2>/dev/null; then exit 1; fi
+  test ! -e "$root/retry"
+done
+rm "$root/bin/openssl"
+
 for endpoint in relay.test 192.0.2.1; do
   base="$root/$endpoint"
   sh deploy/prepare.sh "$endpoint" "$base"

@@ -15,37 +15,63 @@ use std::{
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt, BufReader},
     net::{TcpListener, TcpStream},
-    sync::Semaphore,
+    sync::{OwnedSemaphorePermit, Semaphore},
     task::JoinSet,
     time::timeout,
 };
 
+struct Limit {
+    slots: Arc<Semaphore>,
+    registered: usize,
+}
 #[derive(Default)]
-struct Handshakes(Mutex<HashMap<IpAddr, u32>>);
-struct Slot(Arc<Handshakes>, IpAddr);
-impl Drop for Slot {
+struct Handshakes(Mutex<HashMap<IpAddr, Limit>>);
+
+// Registration covers both waiting and active handshakes, including cancellation.
+struct Registration(Arc<Handshakes>, IpAddr);
+pub(crate) struct Slot {
+    _permit: OwnedSemaphorePermit,
+    _registration: Registration,
+}
+impl Drop for Registration {
     fn drop(&mut self) {
         let mut m = self.0.0.lock().unwrap();
-        let n = m.get_mut(&self.1).unwrap();
-        *n -= 1;
-        if *n == 0 {
+        let entry = m.get_mut(&self.1).unwrap();
+        entry.registered -= 1;
+        if entry.registered == 0 {
             m.remove(&self.1);
         }
     }
 }
 impl Handshakes {
-    fn acquire(self: &Arc<Self>, ip: IpAddr, max: u32) -> Option<Slot> {
+    async fn acquire(self: &Arc<Self>, ip: IpAddr, max: usize) -> Option<Slot> {
         let key = match ip.to_canonical() {
             IpAddr::V6(v) => IpAddr::V6((u128::from(v) & (u128::MAX << 64)).into()),
             v => v,
         };
-        let mut map = self.0.lock().unwrap();
-        let n = map.entry(key).or_default();
-        if *n >= max {
-            return None;
-        }
-        *n += 1;
-        Some(Slot(self.clone(), key))
+        let slots = {
+            let mut map = self.0.lock().unwrap();
+            let entry = map.entry(key).or_insert_with(|| Limit {
+                slots: Arc::new(Semaphore::new(max)),
+                registered: 0,
+            });
+            // A short FIFO absorbs simultaneous dials behind one NAT without
+            // increasing active TLS work or consuming the entire tunnel listener.
+            if entry.registered >= max + 64 {
+                return None;
+            }
+            entry.registered += 1;
+            entry.slots.clone()
+        };
+        let registration = Registration(self.clone(), key);
+        let permit = timeout(Duration::from_secs(1), slots.acquire_owned())
+            .await
+            .ok()?
+            .ok()?;
+        Some(Slot {
+            _permit: permit,
+            _registration: registration,
+        })
     }
 }
 
@@ -194,11 +220,12 @@ async fn serve(cfg: Config, acceptor: tokio_rustls::TlsAcceptor) -> Result<()> {
                 let Ok(global) = total.clone().try_acquire_owned() else {
                     continue;
                 };
-                let Some(handshake) = ips.acquire(ip, 16) else {
-                    continue;
-                };
+                let ips = ips.clone();
                 let host = host.clone();
                 tokio::spawn(async move {
+                    let Some(handshake) = ips.acquire(ip, 16).await else {
+                        return;
+                    };
                     let _slot = (slot, global);
                     let _ = host.public(tcp, ip, handshake).await;
                 });
@@ -207,20 +234,42 @@ async fn serve(cfg: Config, acceptor: tokio_rustls::TlsAcceptor) -> Result<()> {
     }
     tasks.spawn(async move {
         let ips = Arc::new(Handshakes::default());
+        // A silent TCP connection must not consume a mutual TLS handshake.
+        // When all normal slots are reading, keep a small, short-lived lane
+        // for clients already sending their ClientHello.
+        let hellos = Arc::new(Semaphore::new(128));
+        let fast = Arc::new(Semaphore::new(16));
         let slots = Arc::new(Semaphore::new(128));
         let routes = Arc::new(routes);
         loop {
             let (tcp, ip) = accept(&tunnel).await;
-            let Ok(slot) = slots.clone().try_acquire_owned() else {
-                continue;
+            let (reader, limit) = match hellos.clone().try_acquire_owned() {
+                Ok(slot) => (slot, Duration::from_secs(2)),
+                Err(_) => {
+                    let Ok(slot) = fast.clone().try_acquire_owned() else {
+                        continue;
+                    };
+                    (slot, Duration::from_millis(500))
+                }
             };
-            let Some(handshake) = ips.acquire(ip, 32) else {
-                continue;
-            };
-            let tls = acceptor.clone();
+            let ips = ips.clone();
+            let slots = slots.clone();
+            let tls = acceptor.config().clone();
             let routes = routes.clone();
             tokio::spawn(async move {
-                let Ok(Ok(tls)) = timeout(stream::OPEN, tls.accept(tcp)).await else {
+                let hello =
+                    tokio_rustls::LazyConfigAcceptor::new(rustls::server::Acceptor::default(), tcp);
+                let Ok(Ok(start)) = timeout(limit, hello).await else {
+                    return;
+                };
+                drop(reader);
+                let Ok(slot) = slots.try_acquire_owned() else {
+                    return;
+                };
+                let Some(handshake) = ips.acquire(ip, 32).await else {
+                    return;
+                };
+                let Ok(Ok(tls)) = timeout(stream::OPEN, start.into_stream(tls)).await else {
                     return;
                 };
                 drop(handshake);
@@ -298,17 +347,24 @@ async fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn quotas_release_and_group_ipv6_prefixes() {
+    #[tokio::test]
+    async fn quotas_release_and_group_ipv6_prefixes() {
         let ips = Arc::new(Handshakes::default());
         for (first, next) in [
             ("::ffff:192.0.2.1", "192.0.2.1"),
             ("2001:db8::1", "2001:db8::2"),
         ] {
-            let guard = ips.acquire(first.parse().unwrap(), 1).unwrap();
-            assert!(ips.acquire(next.parse().unwrap(), 1).is_none());
+            let guard = ips.acquire(first.parse().unwrap(), 1).await.unwrap();
+            assert!(
+                timeout(
+                    Duration::from_millis(10),
+                    ips.acquire(next.parse().unwrap(), 1)
+                )
+                .await
+                .is_err()
+            );
             drop(guard);
-            assert!(ips.acquire(next.parse().unwrap(), 1).is_some());
+            assert!(ips.acquire(next.parse().unwrap(), 1).await.is_some());
             assert!(ips.0.lock().unwrap().is_empty());
         }
     }

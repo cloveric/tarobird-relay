@@ -142,7 +142,7 @@ async function reservePorts(count) {
   }
 }
 
-async function openTap(targetPort) {
+async function openTap(targetPort, dialDelay = 0) {
   const sockets = new Set();
   const fromClient = [];
   const fromTarget = [];
@@ -159,7 +159,13 @@ async function openTap(targetPort) {
     }
     downstream.on("data", (bytes) => fromClient.push(bytes));
     upstream.on("data", (bytes) => fromTarget.push(bytes));
-    downstream.pipe(upstream).pipe(downstream);
+    if (dialDelay) {
+      downstream.pause();
+      const timer = setTimeout(() => downstream.pipe(upstream).pipe(downstream), dialDelay);
+      downstream.once("close", () => clearTimeout(timer));
+    } else {
+      downstream.pipe(upstream).pipe(downstream);
+    }
   });
   const port = await listen(server);
   return {
@@ -270,14 +276,21 @@ async function confirmUnregisteredHostRejected(tunnelPort, pki) {
       socket.destroy();
       reject(new Error("Relay kept an unregistered host tunnel open"));
     }, 3500);
-    socket.on("error", () => {});
+    let established = false;
+    socket.once("secureConnect", () => {
+      established = socket.authorized && socket.alpnProtocol === "tarocub-relay-control-v4";
+    });
+    socket.on("error", (error) => {
+      if (!established) reject(error);
+    });
     socket.on("data", () => {
       socket.destroy();
       reject(new Error("Unregistered host received control channel data"));
     });
     socket.once("close", () => {
       clearTimeout(timeout);
-      resolveClose();
+      if (!established) reject(new Error("Relay unavailable before host registration check"));
+      else resolveClose();
     });
   });
 }
@@ -308,7 +321,7 @@ function deviceOptions(pki, servername) {
   return { servername, ca: pki.hubCa.pem };
 }
 
-async function exercise({ capacity, standby, publicName, deviceName }, t) {
+async function exercise({ capacity, standby, publicName, deviceName, burst = false }, t) {
   await access(relayBin, constants.X_OK);
   const root = await mkdtemp(join(tmpdir(), "tarobird-relay-interop-"));
   const hubs = [];
@@ -359,7 +372,7 @@ async function exercise({ capacity, standby, publicName, deviceName }, t) {
     { mode: 0o600 },
   );
 
-  tunnelTap = await openTap(tunnelPort);
+  tunnelTap = await openTap(tunnelPort, burst ? 115 : 0);
   for (const index of [0, 1]) {
     const hub = await HubServer.start({
       host: loopback,
@@ -425,6 +438,20 @@ async function exercise({ capacity, standby, publicName, deviceName }, t) {
     await confirmUnregisteredHostRejected(tunnelPort, pki);
     for (const tunnel of tunnels) tunnel.start();
     const baseline = await settled();
+    if (burst) {
+      // Same client address and same tunnel address. Delay the Host dials
+      // to keep more than 32 tunnel handshakes in flight simultaneously.
+      for (const spacing of [0, 10]) {
+        await Promise.all(Array.from({ length: 48 }, async (_, i) => {
+          if (spacing) await delay(Math.floor(i / 8) * spacing);
+          await route(0);
+        }));
+        assert.equal((await settled()).connections, baseline.connections);
+        await route(1);
+        await settled();
+      }
+      return;
+    }
 
     // The outer ClientHello exposes ALPN. A warm request must use an existing
     // pool connection and refill it, with no new on-demand data connection.
@@ -525,4 +552,8 @@ test("current TaroBird over on-demand TLS with DNS SNI", { timeout: 45_000 }, (t
 
 test("current TaroBird over pooled TLS with dedicated IP and native Origin", { timeout: 45_000 }, (t) =>
   exercise({ capacity: 16, standby: 2, publicName: loopback, deviceName: "" }, t),
+);
+
+test("one NAT can open a burst while the other Host remains available", { timeout: 30000 }, (t) =>
+  exercise({ capacity: 128, standby: 4, publicName: hubName, deviceName: hubName, burst: true }, t),
 );

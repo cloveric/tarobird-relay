@@ -53,7 +53,7 @@ tarobird-relay --config /etc/tarobird-relay/relay.json --status
 
 ## 复现测试
 
-Rust 1.95、Node 24 和 OpenSSL 3 可运行下列测试。Node 只用于测试。测试使用临时凭据，不读取日常 Hub 的配置。
+Rust 1.95、Node 24 和 OpenSSL 3 或更高版本 可运行下列测试。Node 只用于测试。测试使用临时凭据，不读取日常 Hub 的配置。
 
 ```sh
 cargo fmt --check
@@ -61,12 +61,12 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 cargo build --release --locked
 export RELAY_BIN="$PWD/target/release/tarobird-relay"
-RELAY_LOAD=1 node --test tests/protocol.mjs
+RELAY_LOAD=1 RELAY_SLOW=1 node --test tests/protocol.mjs
 sh tests/certificates.sh  # Linux，模拟签发机构，无需真实域名
 # 另一个已装好依赖的 TaroBird 源码目录
 TAROBIRD_SOURCE=/path/to/tarobird node --test tests/interop.mjs
 ```
 
-协议测试覆盖模拟旧版控制连接、重复接入、错误和重复令牌、预热超时、慢握手以及下载中途控制重连。`RELAY_LOAD=1` 追加 1,000 次独立传输并记录进程 RSS。互通测试直接启动 TaroBird 的 RelayTunnel 和 HubServer，核对两个主机身份、按需连接、预热池、重连和代理路径上的加密数据。这些是隔离测试，不能代替公网、真实手机和长期负载验收。
+协议测试覆盖模拟旧版控制连接、重复接入、错误和重复令牌、预热超时、慢握手以及下载中途控制重连。`RELAY_LOAD=1` 追加 1,000 次独立传输并记录进程 RSS。 `RELAY_SLOW=1` 会用真实计时器验证单向心跳失效和暂停一分钟的文件传输，建议在 Linux 上运行。互通测试包含同一出口的并发请求，直接启动 TaroBird 的 RelayTunnel 和 HubServer，核对两个主机身份、按需连接、预热池、重连和代理路径上的加密数据。这些是隔离测试，不能代替公网、真实手机和长期负载验收。
 
 AGPL-3.0-only · [License](LICENSE)

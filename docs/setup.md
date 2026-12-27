@@ -30,7 +30,7 @@ git rev-parse HEAD
 
 ## 2. 在电脑准备隧道
 
-需要 OpenSSL 3。输出目录必须是新目录，放在源码树之外。若用独立 IP，将 `ENDPOINT` 改成自己的 IPv4。
+先运行 `openssl version`，确认使用 OpenSSL 3 或更新版本。macOS 自带的 LibreSSL 不适用。若已通过 Homebrew 安装 OpenSSL 3，可先运行 `export PATH="$(brew --prefix openssl@3)/bin:$PATH"`，定时取证的脚本也要使用同一版本。输出目录必须是新目录，放在源码树之外。若用独立 IP，将 `ENDPOINT` 改成自己的 IPv4。
 
 ```sh
 umask 077
@@ -67,7 +67,7 @@ docker compose exec -T relay tarobird-relay --health
 
 ### 原生 systemd
 
-需要支持 `LoadCredential` 和 `%d` 的 systemd，已在 systemd 255 验证。编译时使用稳定 Rust 工具链和 C 编译器，执行阶段只运行 Rust 程序。在资源充足的同架构 Linux 上构建，再传到 VPS 也可以，注意 libc 兼容性。
+先运行 `systemctl --version`。本服务文件要求 systemd 251 或更高版本，使用 `LoadCredential` 和 `%d`。Ubuntu 22.04 默认的 systemd 249 请用上面的 Docker Compose。编译时使用稳定 Rust 工具链和 C 编译器，执行阶段只运行 Rust 程序。在资源充足的同架构 Linux 上构建，再传到 VPS 也可以，注意 libc 兼容性。
 
 ```sh
 cargo build --locked --release -j 2
@@ -76,7 +76,7 @@ sudo sh deploy/install.sh "$PWD/target/release/tarobird-relay" "$HOME/relay-stag
 sudo systemctl status tarobird-relay --no-pager
 ```
 
-安装脚本仅支持首次安装。服务使用临时系统用户和只读凭据，`/etc/tarobird-relay` 由 root 独占。两种安装方式均需在复核后安全移除 VPS 上临时的 `relay-stage` 文件副本。不要删除电脑上的签发材料。
+安装脚本仅支持首次安装，启动且健康检查通过后才启用开机自启。失败时先在本机看 `journalctl -u tarobird-relay.service -n 20`，排除配置错误或端口冲突再重试。不要停止其他服务来腾端口。服务使用临时系统用户和只读凭据，`/etc/tarobird-relay` 由 root 独占。两种安装方式均需在复核后安全移除 VPS 上临时的 `relay-stage` 文件副本。不要删除电脑上的签发材料。
 
 ## 4. 配置手机访问用的 HTTPS
 
