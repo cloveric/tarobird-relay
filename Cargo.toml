@@ -1,0 +1,26 @@
+[package]
+name = "tarobird-relay"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "AGPL-3.0-only"
+description = "Self-hosted TLS passthrough relay for TaroBird"
+publish = false
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+ring = "0.17"
+rustls = { version = "0.23", default-features = false, features = ["std", "ring"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+socket2 = {version = "0.6", features = ["all"]}
+subtle = "2"
+tokio = { version = "1", features = ["rt", "net", "sync", "macros", "io-util", "time", "signal"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+
+[profile.release]
+strip = true
+lto = "thin"
+codegen-units = 1

@@ -1,0 +1,38 @@
+[Unit]
+Description=TaroBird private TCP relay
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=120
+StartLimitBurst=6
+
+[Service]
+Type=simple
+DynamicUser=yes
+LoadCredential=relay.json:/etc/tarobird-relay/relay.json
+LoadCredential=tunnel-ca.pem:/etc/tarobird-relay/tunnel-ca.pem
+LoadCredential=tunnel-server.pem:/etc/tarobird-relay/tunnel-server.pem
+LoadCredential=tunnel-server.key:/etc/tarobird-relay/tunnel-server.key
+ExecStartPre=/usr/local/bin/tarobird-relay --config %d/relay.json --check
+ExecStart=/usr/local/bin/tarobird-relay --config %d/relay.json
+Restart=on-failure
+RestartSec=4
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+LimitNOFILE=16384
+LimitCORE=0
+MemoryHigh=192M
+MemoryMax=256M
+TasksMax=16
+
+[Install]
+WantedBy=multi-user.target

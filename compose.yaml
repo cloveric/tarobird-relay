@@ -1,0 +1,33 @@
+services:
+  relay:
+    build: .
+    image: tarobird-relay:local
+    restart: unless-stopped
+    user: "65532:65532"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 16
+    mem_limit: 256m
+    ulimits:
+      core: 0
+      nofile:
+        soft: 16384
+        hard: 16384
+    volumes:
+      - type: bind
+        source: /etc/tarobird-relay
+        target: /config
+        read_only: true
+        bind:
+          create_host_path: false
+    ports:
+      - "8443:8443/tcp"
+      - "7443:7443/tcp"
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/tarobird-relay", "--config", "/config/relay.json", "--health"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
