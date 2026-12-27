@@ -62,7 +62,11 @@ async function certificates(root) {
       "-addext",
       "basicConstraints=critical,CA:TRUE",
     );
-    return { name, path: join(root, name + ".pem"), pem: await readFile(join(root, name + ".pem")) };
+    return {
+      name,
+      path: join(root, name + ".pem"),
+      pem: await readFile(join(root, name + ".pem")),
+    };
   }
   async function leaf(name, usage, ca, altNames) {
     await openssl(
@@ -321,7 +325,10 @@ function deviceOptions(pki, servername) {
   return { servername, ca: pki.hubCa.pem };
 }
 
-async function exercise({ capacity, standby, publicName, deviceName, burst = false }, t) {
+async function exercise(
+  { capacity, standby, publicName, deviceName, burst = false, screen = false },
+  t,
+) {
   await access(relayBin, constants.X_OK);
   const root = await mkdtemp(join(tmpdir(), "tarobird-relay-interop-"));
   const hubs = [];
@@ -366,8 +373,18 @@ async function exercise({ capacity, standby, publicName, deviceName, burst = fal
       serverName: publicName,
       maxConnections: capacity,
       clientFingerprint256: pki.hosts[0].fingerprint,
-      additionalHosts: [{ publicPort: secondaryPort, clientFingerprint256: pki.hosts[1].fingerprint }],
+      additionalHosts: [
+        { publicPort: secondaryPort, clientFingerprint256: pki.hosts[1].fingerprint },
+      ],
       tls: pki.relay.files,
+      ...(screen
+        ? {
+            screenUdp: {
+              address: loopback,
+              hosts: screen === "both" ? undefined : [pki.hosts[0].fingerprint.toLowerCase()],
+            },
+          }
+        : {}),
     }),
     { mode: 0o600 },
   );
@@ -386,7 +403,7 @@ async function exercise({ capacity, standby, publicName, deviceName, burst = fal
     tunnels.push(
       new RelayTunnel({
         host: loopback,
-        port: tunnelTap.port,
+        port: screen ? tunnelPort : tunnelTap.port,
         servername: relayName,
         tls: { ca: pki.relayCa.pem, ...pki.hosts[index].pair },
         targetHost: loopback,
@@ -438,14 +455,101 @@ async function exercise({ capacity, standby, publicName, deviceName, burst = fal
     await confirmUnregisteredHostRejected(tunnelPort, pki);
     for (const tunnel of tunnels) tunnel.start();
     const baseline = await settled();
+    if (screen) {
+      assert.equal(baseline.screenUdp.listening, true);
+      const source = resolve(process.env.TAROBIRD_SOURCE);
+      const require = createRequire(join(source, "package.json"));
+      const { tsImport } = await import(pathToFileURL(require.resolve("tsx/esm/api")));
+      const load = (file) =>
+        tsImport(pathToFileURL(join(source, "src/relay", file)).href, import.meta.url);
+      const { probeScreenUdp } = await load("screen-udp-probe.ts");
+      assert.equal(await probeScreenUdp(loopback, tunnelPort), true);
+      await waitFor("host UDP endpoint", () => tunnels[0].screenUdpEndpoint);
+      const stats = async () => (await healthy(healthPort)).screenUdp.hosts;
+      const { checkWire, checkMedia } = await import("./fixtures/screen.mjs");
+      const stun = await load("screen-stun.ts");
+      if (screen === "both") {
+        await waitFor("other endpoint", () => tunnels[1].screenUdpEndpoint);
+        const leases = await Promise.all(tunnels.map((t) => t.screenUdpLease()));
+        try {
+          await Promise.all(leases.map((lease) => checkWire(lease, stun)));
+          assert.deepEqual(
+            (await stats()).map((x) => x.bytesForwarded),
+            [512, 512],
+          );
+          tunnels[0].stop();
+          await settled([false, true]);
+          await waitFor(
+            "only second Host lease remains",
+            async () => (await stats())[0].pairs === 0,
+          );
+          assert.deepEqual(
+            (await stats()).map((x) => x.pairs),
+            [0, 1],
+          );
+          const other = await tunnels[1].screenUdpLease();
+          try {
+            await checkWire(other, stun);
+          } finally {
+            other.close();
+          }
+          assert.deepEqual(
+            (await stats()).map((x) => x.bytesForwarded),
+            [512, 1024],
+          );
+          await route(1);
+        } finally {
+          leases.forEach((lease) => lease.close());
+        }
+        return;
+      }
+      assert.equal(tunnels[1].screenUdpEndpoint, undefined);
+      assert.equal(await tunnels[1].screenUdpLease(), undefined);
+      const lease = await tunnels[0].screenUdpLease();
+      assert.ok(lease);
+      try {
+        assert.deepEqual(
+          (await stats()).map((x) => x.pairs),
+          [1, 0],
+        );
+        await checkWire(lease, stun);
+        assert.deepEqual(
+          (await stats()).map((x) => x.bytesForwarded),
+          [512, 0],
+        );
+        if (process.env.RELAY_BROWSER === "1") {
+          const second = await tunnels[0].screenUdpLease();
+          assert.ok(second);
+          try {
+            await checkMedia(second, stats);
+          } finally {
+            second.close();
+          }
+        }
+      } finally {
+        lease.close();
+      }
+      await waitFor("release", async () => (await stats())[0].pairs === 0);
+      await route(0);
+      await route(1);
+      const pending = await tunnels[0].screenUdpLease();
+      assert.ok(pending);
+      tunnels[0].stop();
+      await settled([false, true]);
+      await waitFor("disconnect", async () => (await stats())[0].pairs === 0);
+      await route(1);
+      return;
+    }
     if (burst) {
       // Same client address and same tunnel address. Delay the Host dials
       // to keep more than 32 tunnel handshakes in flight simultaneously.
       for (const spacing of [0, 10]) {
-        await Promise.all(Array.from({ length: 48 }, async (_, i) => {
-          if (spacing) await delay(Math.floor(i / 8) * spacing);
-          await route(0);
-        }));
+        await Promise.all(
+          Array.from({ length: 48 }, async (_, i) => {
+            if (spacing) await delay(Math.floor(i / 8) * spacing);
+            await route(0);
+          }),
+        );
         assert.equal((await settled()).connections, baseline.connections);
         await route(1);
         await settled();
@@ -541,7 +645,11 @@ async function exercise({ capacity, standby, publicName, deviceName, burst = fal
     await Promise.all(publicPorts.map((_port, index) => route(index)));
     await settled();
   } catch (error) {
-    const details = JSON.stringify({ warnings, relayExit: relay?.result, relayOutput: relay?.output });
+    const details = JSON.stringify({
+      warnings,
+      relayExit: relay?.result,
+      relayOutput: relay?.output,
+    });
     throw new Error("TaroBird interoperability failed. " + details, { cause: error });
   }
 }
@@ -550,10 +658,23 @@ test("current TaroBird over on-demand TLS with DNS SNI", { timeout: 45_000 }, (t
   exercise({ capacity: 8, standby: 0, publicName: hubName, deviceName: hubName }, t),
 );
 
-test("current TaroBird over pooled TLS with dedicated IP and native Origin", { timeout: 45_000 }, (t) =>
-  exercise({ capacity: 16, standby: 2, publicName: loopback, deviceName: "" }, t),
+test(
+  "current TaroBird over pooled TLS with dedicated IP and native Origin",
+  { timeout: 45_000 },
+  (t) => exercise({ capacity: 16, standby: 2, publicName: loopback, deviceName: "" }, t),
 );
 
 test("one NAT can open a burst while the other Host remains available", { timeout: 30000 }, (t) =>
   exercise({ capacity: 128, standby: 4, publicName: hubName, deviceName: hubName, burst: true }, t),
+);
+
+test("screen UDP with real TaroBird Host grants, restricted to one Host", { timeout: 60000 }, (t) =>
+  exercise({ capacity: 32, standby: 4, publicName: hubName, deviceName: hubName, screen: true }, t),
+);
+
+test("screen UDP isolates concurrent Hosts on the same tunnel port", { timeout: 45000 }, (t) =>
+  exercise(
+    { capacity: 32, standby: 4, publicName: hubName, deviceName: hubName, screen: "both" },
+    t,
+  ),
 );

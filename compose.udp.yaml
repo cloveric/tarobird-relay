@@ -1,0 +1,5 @@
+# Opt in with -f compose.yaml -f compose.udp.yaml and screenUdp in relay.json.
+services:
+  relay:
+    ports:
+      - "7443:7443/udp"
