@@ -21,7 +21,7 @@ use tokio::{
     io::{AsyncReadExt, BufReader},
     net::TcpStream,
     sync::{Semaphore, mpsc, oneshot, watch},
-    time::{Instant, timeout},
+    time::{Instant, timeout, timeout_at},
 };
 use uuid::Uuid;
 
@@ -317,15 +317,19 @@ impl Session {
         let (read, mut write) = tokio::io::split(&mut tls);
         let incoming = async {
             let mut read = BufReader::new(read);
+            // A Host can still send its own pings when it cannot read ours.
+            let mut deadline = Instant::now() + Duration::from_secs(45);
             loop {
+                ensure!(Instant::now() < deadline, "no heartbeat reply");
                 let frame: Value = serde_json::from_slice(
-                    &timeout(Duration::from_secs(45), stream::line(&mut read, 8192)).await??,
+                    &timeout_at(deadline, stream::line(&mut read, 8192)).await??,
                 )?;
                 if frame == json!({"type":"ping"}) {
                     self.frames
                         .try_send(Control::Frame(json!({"type":"pong"})))
                         .map_err(|_| anyhow::anyhow!("control overloaded"))?;
                 } else if frame == json!({"type":"pong"}) {
+                    deadline = Instant::now() + Duration::from_secs(45);
                     self.pong.send_modify(|n| *n = n.wrapping_add(1));
                 } else {
                     bail!("invalid control frame")

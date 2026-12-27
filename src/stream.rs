@@ -19,9 +19,9 @@ pub fn tune(tcp: &TcpStream) {
     let keepalive = keepalive
         .with_interval(Duration::from_secs(2))
         .with_retries(5);
+    // Linux TCP_USER_TIMEOUT also expires when a live reader pauses and
+    // advertises a zero window. Bound stalled transfers in splice instead.
     let _ = sock.set_tcp_keepalive(&keepalive);
-    #[cfg(target_os = "linux")]
-    let _ = sock.set_tcp_user_timeout(Some(Duration::from_secs(45)));
 }
 
 pub async fn line(reader: &mut (impl AsyncBufRead + Unpin), limit: usize) -> Result<Vec<u8>> {

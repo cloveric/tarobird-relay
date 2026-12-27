@@ -2,6 +2,10 @@
 # Run on the trusted Host computer. Never send the whole output tree.
 set -eu
 umask 077
+if ! openssl version 2>/dev/null | awk '$1=="OpenSSL" && $2+0>=3 {ok=1} END{exit !ok}'; then
+  echo 'OpenSSL 3 or newer required. Check PATH, including the PATH of any scheduled task.' >&2
+  exit 1
+fi
 test "$#" = 2 || { echo 'usage: sh deploy/prepare.sh <DNS-name-or-IPv4> <new-private-directory>' >&2; exit 2; }
 endpoint=$1
 dest=$2
@@ -17,6 +21,20 @@ else
 fi
 case "$dest" in /*) ;; *) dest="./$dest" ;; esac
 mkdir -m 700 "$dest"
+# Only remove material generated inside the directory reserved by this run.
+cleanup() {
+  rm -f -- "$dest/.gitignore"
+  for f in issuer/tunnel-ca.key issuer/serial issuer/tunnel-server.csr issuer/tunnel-client.csr \
+    issuer/tunnel-client.ext issuer/tunnel-server.ext \
+    host/tunnel-ca.pem host/tunnel-client.key host/tunnel-client.pem host/hub.key host/hub.csr \
+    host/merge-fields.json vps/tunnel-ca.pem vps/tunnel-server.key vps/tunnel-server.pem vps/relay.json; do
+    rm -f -- "$dest/$f"
+  done
+  rmdir "$dest/issuer" "$dest/host" "$dest/vps" "$dest" 2>/dev/null || :
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+(
 cd "$dest"
 printf "%s\n" "*" > .gitignore
 mkdir host issuer vps
@@ -70,5 +88,7 @@ cat >host/merge-fields.json <<JSON
   ]
 }
 JSON
+)
+trap - EXIT HUP INT TERM
 echo 'Ready. Transfer only vps/ over verified SSH. Keep issuer/ offline and host/ on this computer.'
 echo 'Obtain a public TLS chain for host/hub.csr. Replace HOST_DIR and merge fields without overwriting your existing Hub.'

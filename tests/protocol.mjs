@@ -148,7 +148,7 @@ async function fixture(t, capacity = 8) {
     }
     return { client, local, data };
   }
-  return { control, device, pair, state, cli, tunnel, publicPort, pid: child.pid, track };
+  return { control, device, pair, state, cli, tunnel, publicPort, tunnelPort, pid: child.pid, track };
 }
 
 for (const version of [1, 2, 3, 4]) {
@@ -246,6 +246,16 @@ test("a stalled standby is retired together with idle siblings", { timeout: 2100
   await poll(async () => client.destroyed && !(await f.state()).standby, 12500);
   await f.cli("--status");
 });
+test("an idle tunnel dial expires without displacing the registered Host", async (t) => {
+  const f = await fixture(t);
+  const idle = f.track(connect({ host, port: f.tunnelPort }));
+  await once(idle, "connect");
+  const ctrl = f.control(4);
+  assert.equal((await ctrl.read()).type, "ready");
+  await poll(() => idle.destroyed, 4000);
+  await f.cli("--status");
+});
+
 test("slow partial handshakes cannot occupy an entire route", { timeout: 12000 }, async (t) => {
   const f = await fixture(t, 4);
   const ctrl = f.control(2);
@@ -292,3 +302,46 @@ if (process.env.RELAY_LOAD === "1")
     }
     t.diagnostic("relay RSS (KiB) at start and every 100 transfers: " + rss.join(", "));
   });
+
+// Real timers and real TCP receive windows. Opt in to the minute-long tests.
+if (process.env.RELAY_SLOW === "1") {
+  test("unsolicited pings cannot keep a one-way control online", { timeout: 61000 }, async (t) => {
+    const f = await fixture(t);
+    const { socket, read } = f.control(4);
+    assert.equal((await read()).type, "ready");
+    let probes = 0;
+    socket.on("data", (data) => {
+      if (data.toString().includes('"ping"')) probes++;
+    });
+    const timer = setInterval(() => socket.write('{"type":"ping"}\n'), 10000);
+    t.after(() => clearInterval(timer));
+    await wait(35000);
+    assert.equal((await f.state()).connected, true);
+    assert.ok(probes > 0);
+    await poll(async () => !(await f.state()).connected, 18000);
+    await assert.rejects(f.cli("--status"));
+  });
+
+  test("a download can pause for a minute and resume intact", { timeout: 100000 }, async (t) => {
+    const f = await fixture(t);
+    const ctrl = f.control(4);
+    await ctrl.read();
+    const { client, local } = await f.pair(ctrl, 4);
+    ctrl.socket.on("data", (data) => {
+      if (data.toString().includes('"ping"')) ctrl.socket.write('{"type":"pong"}\n');
+    });
+    const sent = randomBytes(16 * 1024 * 1024);
+    const hash = createHash("sha256");
+    client.on("data", (bytes) => hash.update(bytes));
+    client.pause();
+    const received = once(client, "end").then(() => true, () => false);
+    local.end(sent);
+    await wait(60000);
+    const state = await f.state();
+    assert.ok(state.connected);
+    assert.equal(state.active, 1);
+    client.resume();
+    assert.ok(await received);
+    assert.equal(hash.digest("hex"), createHash("sha256").update(sent).digest("hex"));
+  });
+}

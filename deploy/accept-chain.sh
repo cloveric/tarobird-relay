@@ -2,6 +2,10 @@
 # On the Host. Only run when the Hub can safely reload the updated chain.
 set -eu
 umask 077
+if ! openssl version 2>/dev/null | awk '$1=="OpenSSL" && $2+0>=3 {ok=1} END{exit !ok}'; then
+  echo 'OpenSSL 3 or newer required. Check PATH, including the PATH of any scheduled task.' >&2
+  exit 1
+fi
 test "$#" = 3 || { echo 'usage: accept-chain.sh DNS-or-IPv4 /host/dir /downloaded/chain.pem' >&2; exit 2; }
 name=$1
 dir=$2

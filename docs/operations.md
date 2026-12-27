@@ -22,7 +22,7 @@
 
 - 公网和隧道握手有独立限额与超时。慢握手最多占每个入口一半的名额（至少 1），额外一个快速握手机会最多 500 毫秒，仍受总量限制。
 - v4 预热池根据容量自动配置，单主机最多四条，约 270 秒后主动回收。等待新连接和等待主机首个响应分别限时 10 秒。接入失败不重放业务数据。
-- 旧控制连接有回应时拒绝重复接管。控制中断清理对应等待项和预热池。已经配对的流可以继续传输，服务进程重启或数据网络中断仍会断开。双向均空闲 10 分钟后释放，单向正常结束后给另一方向 10 秒可随传输进度延长的收尾时间。
+- 旧控制连接有回应时拒绝重复接管。连续 45 秒未收到心跳应答，清理该控制连接。控制中断清理对应等待项和预热池。已经配对的流可以继续传输，服务进程重启或数据网络中断仍会断开。双向均空闲 10 分钟后释放，单向正常结束后给另一方向 10 秒可随传输进度延长的收尾时间。
 - 进程 RSS 不包含全部内核网络缓冲，也不代表整台 VPS 的内存。长期观察系统可用内存、交换空间、文件描述符、实际下载延迟和健康接口响应。机器过载、端口开放或防火墙丢包不能仅靠更换编程语言解决。
 
 ## 排查顺序
@@ -37,7 +37,7 @@
 
 ## 证书维护
 
-`deploy/renew.sh` 在 VPS 使用可信 Certbot、flock、OpenSSL 3 和已经配置好的 webroot。链不足三天时才重新申请，成功验证后在同一文件系统替换。使用短期 IP 证书时请密切监控续期。以下为可选的 root 定时任务示例，需先完成手动签发、核实 Certbot 路径、替换域名或 IP，并安排失败告警：
+`deploy/renew.sh` 在 VPS 使用可信 Certbot、flock、OpenSSL 3 和已经配置好的 webroot。在剩余有效期不到总有效期的三分之一或不足三天时重新申请，以较早者为准。需要 GNU date。成功验证后在同一文件系统替换。使用短期 IP 证书时请密切监控续期。以下为可选的 root 定时任务示例，需先完成手动签发、核实 Certbot 路径、替换域名或 IP，并安排失败告警：
 
 ```text
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -45,6 +45,47 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 ```
 
 电脑端须定期经已核验 SSH 获取新的公用证书链，按[安装第 4 步](setup.md)运行 `accept-chain.sh`。该脚本验证信任、域名或 IP、有效期、密钥匹配和过期时间是否后移，保留上一版 `fullchain.previous.pem`。相同证书会直接返回。脚本不接收业务私钥文件，也不会重启主机。根据自己主机的部署方式，在空闲时加载新链并从外网核验。无人值守场景需单独配置电脑端的取回和加载任务。此流程不轮换隧道证书。
+
+## 隧道证书轮换和新增主机
+
+准备脚本生成的隧道证书有效期为一年。检查两端证书有效期并预留维护窗口。在保存签发材料的电脑上，进入私有工作目录，运行以下命令检查初始证书。后续以两端实际运行的证书为准。
+
+```sh
+openssl x509 -in vps/tunnel-server.pem -noout -dates
+openssl x509 -in host/tunnel-client.pem -noout -dates
+openssl x509 -in host/tunnel-ca.pem -noout -dates
+```
+
+1. 在需换证的一端用新目录生成密钥和请求。新增主机也按此操作。密钥留在该端，只把请求交给离线签发者。
+
+```sh
+umask 077
+mkdir next && cd next || exit 1
+openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+  -subj /CN=relay-peer -keyout peer.key -out peer.csr
+```
+
+2. 签发者核实请求的所有者、角色及文件来源，在离线签发目录中将请求保存为 `peer.csr`。以下默认签客户端证书。只有管理员为中继服务器换证时才选 `server`。服务端名称与准备脚本一致。
+
+```sh
+set -eu
+umask 077
+role=client
+case "$role" in
+  client) purpose=sslclient; printf '%s\n' 'extendedKeyUsage=clientAuth' >peer.ext ;;
+  server) purpose=sslserver; printf '%s\n' 'extendedKeyUsage=serverAuth' 'subjectAltName=DNS:tarobot-tunnel.internal' >peer.ext ;;
+  *) exit 1 ;;
+esac
+printf '%s\n' 'basicConstraints=critical,CA:FALSE' 'keyUsage=critical,digitalSignature' >>peer.ext
+openssl req -in peer.csr -verify -noout
+openssl x509 -req -in peer.csr -CA host/tunnel-ca.pem -CAkey issuer/tunnel-ca.key \
+  -set_serial "0x$(openssl rand -hex 16)" -days 365 -extfile peer.ext -out peer.pem
+openssl verify -purpose "$purpose" -CAfile host/tunnel-ca.pem peer.pem
+openssl x509 -in peer.pem -noout -fingerprint -sha256
+```
+
+3. 签发者只返回 `peer.pem` 和公开的 CA 证书。接收方通过可信渠道核对 CA 和证书指纹。客户端换证要同时更新中继里对应主机的指纹。服务端换证无需改客户端指纹。新增主机还需按本页开头的说明分配独立公网端口。
+4. 先用副本和独立端口验证新凭据，再在约定窗口加载。保留旧证书、旧密钥与旧配置用来回退。若涉及密钥泄露，撤销受影响的信任，禁止回退到泄露的密钥。CA 即将到期时需另行安排全体主机更换信任链。
 
 ## 更新和回退
 
