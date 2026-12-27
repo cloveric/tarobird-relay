@@ -32,7 +32,7 @@
 
 ### Send this to your agent
 
-It needs a terminal on this computer and SSH access to the VPS. Codex and Claude Code both work. Never paste passwords or private keys into the chat.
+It needs a terminal on this computer and SSH access to the VPS. Codex or Claude Code, for example. Never paste passwords or private keys into the chat.
 
 ```text
 Set up a Rust relay for this TaroBird computer on my Linux VPS using this guide.
