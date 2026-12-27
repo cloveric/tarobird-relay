@@ -1,5 +1,7 @@
 # 屏幕 UDP 加速 · Screen UDP
 
+[English](#en) · [日本語](#ja)
+
 中继默认只监听 TCP。普通聊天、文件、屏幕授权和首帧继续走 TCP。开启加速、观看者获得授权且两端都支持时，画面可以切到 WebRTC。已有控制权限的用户还可以通过 WebRTC 数据通道发送输入。UDP 断开时画面会尝试回到 TCP，控制可能暂停，需要重新点击控制。旧版查看器在控制期间可能保持 TCP，结束控制后再试。
 
 ## 新建
@@ -43,14 +45,29 @@ docker compose -f compose.yaml -f compose.udp.yaml up -d --build
 3. 在隔离环境仅中断 UDP，确认画面回到 TCP。检查其他主机仍可使用。未实测的网络、设备和路由应明确标记。
 4. 可先在 TaroBird 关闭屏幕加速。若需完全移除，在维护窗口恢复原配置或删去整个 `screenUdp`，关掉额外的 UDP 防火墙规则，Compose 只使用基础文件重新部署。不要删除配对或重签证书。
 
-## English operator notes
-
-Screen video can use WebRTC over UDP after the first TCP frame. With permission, screen input can also use the encrypted data channel. Control may pause when the video returns to TCP. Older viewers may defer rejoining UDP while controlling. This is opt-in. Use the full [setup guide](setup.md), substituting the first command above for credential preparation. Existing installations can retain their keys and merge the example object. Replace the example address with your reachable VPS IPv4 and the placeholder with a registered tunnel certificate fingerprint. Omitting the list permits **all** configured Hosts. Keep the normal TCP ports and allow UDP on the same tunnel port for both peers. With Docker, include both Compose files. Check local status, moving video, the selected route, per-Host byte counters and TCP recovery. To roll back, disable acceleration in TaroBird, remove the object and UDP mapping, and close the UDP firewall rule during maintenance.
-
 ## 多个 IPv4 和共用入口
 
 一台 VPS 上有多个 IPv4 时，先从外网确认 UDP 回包的源地址和公布的地址一致。监听全部网卡时，系统可能从另一地址回包。原生部署可把 `tunnelHost` 设为对应的本机网卡 IPv4。它也会改变 TCP 隧道的监听范围，先在独立端口验证所有主机还能接入。若有地址转换或容器网络，请在宿主机核对端口映射和回程地址，容器内不要填写未分配给它的公网地址。仅看到 `listening` 不能证明外网能收到回包。
 
 可选的 `screenUdp.maxRepliesPerSecond` 设置匿名探测和认证挑战的限速，两类应答各自默认每秒 2500 次，每类可调范围 200 到 5000。每类还有独立的来源限制。通过认证的过期凭据挑战按主机单独限速。调高限速会增加应答流量，日常部署建议保留默认值。回退到不识别 `maxRepliesPerSecond` 的版本时，请恢复原配置，或先从副本删除该字段并验证。
 
+<a id="en"></a>
+## Screen UDP setup
+
+Screen video can use WebRTC over UDP after the first TCP frame. With permission, screen input can also use the encrypted data channel. Control may pause when the video returns to TCP. Older viewers may defer rejoining UDP while controlling. This is opt-in.
+
+Use the full [setup guide](setup.en.md), substituting the first command above for credential preparation. Existing installations can retain their keys and merge the example object. Replace the example address with your reachable VPS IPv4 and the placeholder with a registered tunnel certificate fingerprint. Omitting the list permits **all** configured Hosts.
+
+Keep the normal TCP ports and allow UDP on the same tunnel port for both peers. With Docker, include both Compose files. Check local status, moving video, the selected route, per-Host byte counters and TCP recovery. To roll back, disable acceleration in TaroBird, remove the object and UDP mapping, and close the UDP firewall rule during maintenance.
+
 On a multi-address VPS, verify externally that UDP replies come from the advertised address. With a native service, bind `tunnelHost` to the matching local IPv4 if necessary. This changes the TCP tunnel binding too. For containers or NAT, verify both the port mapping and the return route. The optional `screenUdp.maxRepliesPerSecond` limits anonymous discovery and authentication challenges separately to 2500 replies per second each by default (200–5000). Authenticated stale nonce responses have a separate budget per Host. Restore the original configuration or remove `maxRepliesPerSecond` from a copy before rolling back to an older relay that rejects unknown fields.
+
+<a id="ja"></a>
+## 画面用 UDP の設定
+
+通常は TCP だけで使えます。UDP は実験的なオプションです。最初の映像は TCP で届き、両端が対応していれば WebRTC に切り替わります。許可された操作には暗号化されたデータチャネルも使われます。UDP が途切れると映像は TCP への復帰を試みます。操作は一時停止する場合があります。
+
+1. **新規構築**　[導入手順](setup.ja.md)の準備コマンドに `--screen-udp 192.0.2.10` を追加し、例のアドレスを VPS の到達可能な固定 IPv4 に置き換えます。既存の鍵や証明書は再生成せず、設定のコピーで試してください。
+2. **対象のパソコン**　上の設定例の `hosts` に登録済みのトンネル証明書の SHA-256 フィンガープリントを指定します。省略すると今後追加するものを含む**すべての登録済みホスト**が対象になります。`maxHostBitrateMbps` はホストごとに既定で 10、範囲は 1～200 です。
+3. **通信経路**　既存の TCP を維持し、トンネルと同じ番号の UDP ポートを両端から利用できるようにします。Docker では毎回 `docker compose -f compose.yaml -f compose.udp.yaml` を使います。複数の IP がある場合は返信元の IP も確認してください。`tunnelHost` は TCP の待ち受け先も変更します。
+4. **確認と復旧**　外部回線で映像が動き、該当ホストの `bytesForwarded` が増えることを確認します。テスト環境で UDP だけを止めて TCP に戻ることも確認します。元に戻すにはアプリで加速を無効にし、保守時間帯に元の設定、ポート割り当て、ファイアウォール規則を復元します。

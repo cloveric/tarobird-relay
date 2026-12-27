@@ -1,5 +1,7 @@
 # 自建 TaroBird 中继
 
+[English](setup.en.md) · [简体中文](setup.md) · [日本語](setup.ja.md)
+
 本指南用一台已有 TaroBird 的电脑和一台独立 Linux VPS。已有线路请先看[升级与回退](operations.md)。下面使用的 `relay.example.com`、`192.0.2.10` 和 SSH 别名 `my-relay` 都是示例。不要把真实值提交到 Git。
 
 ## 1. 选线路
@@ -22,6 +24,7 @@ git rev-parse HEAD
 |---|---|---|
 | TCP 8443 | 手机访问该主机的 HTTPS 地址 | VPS 公网 |
 | TCP 7443 | 主机主动建立 mTLS 隧道 | VPS，能限制到主机出口地址时优先限制 |
+| UDP 7443 | 可选屏幕画面加速，端口号与隧道相同 | 仅启用时，VPS 需允许两端访问 |
 | TCP 19878 | 中继健康接口 | 仅 VPS 或容器内的 127.0.0.1 |
 | TCP 9443 | 主机端 HTTPS 监听 | 仅电脑的 127.0.0.1 |
 | TCP 80 | 选用 HTTP-01 签发时的验证路径 | 仅相应 ACME 验证服务需要 |
@@ -47,6 +50,8 @@ scp "$WORK/vps/relay.json" "$WORK/vps/tunnel-ca.pem" \
 ## 3. 在 VPS 二选一
 
 ### Docker Compose
+
+若选用屏幕 UDP，将下文每个 `docker compose` 替换为 `docker compose -f compose.yaml -f compose.udp.yaml`，按[加速指南](screen-udp.md)配置。
 
 使用 Linux 上的 Docker Engine 和 Compose。配置文件以只读方式挂载给容器内的非特权用户。以下命令针对全新安装，目录已存在时停止。确认 UID 65532 没有分配给其他本机用户。启用了用户命名空间映射的环境需使用相应的宿主 UID。
 

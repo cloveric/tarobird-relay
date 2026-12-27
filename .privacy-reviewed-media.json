@@ -1,0 +1,103 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "path": "assets/agent-en.webp",
+      "sha256": "108a430abb47c1b1543c90345ecbe12c8ad6c9942af614d7766fcd4278349a6e",
+      "reviewer": "codex",
+      "method": "visual-review",
+      "note": "Verified the TaroBird branding, synthetic device diagram or localized button artwork and inspected metadata. No personal data or real network details."
+    },
+    {
+      "path": "assets/agent-ja.webp",
+      "sha256": "1759b7ffd1cd73a39f701731242a19a64d7223e25aca281f16159ea0b27ebea0",
+      "reviewer": "codex",
+      "method": "visual-review",
+      "note": "Verified the TaroBird branding, synthetic device diagram or localized button artwork and inspected metadata. No personal data or real network details."
+    },
+    {
+      "path": "assets/agent-zh.webp",
+      "sha256": "0edfdf2d7f653a56513c1d6d7d3369ea378bc152ea03adcec86d0cac73f9435f",
+      "reviewer": "codex",
+      "method": "visual-review",
+      "note": "Verified the TaroBird branding, synthetic device diagram or localized button artwork and inspected metadata. No personal data or real network details."
+    },
+    {
+      "path": "assets/route-en.webp",
+      "sha256": "5efaa1e945bb5d8e142baa5279caac7dca4d7ccd9e78af2d51c9b130d34f776e",
+      "reviewer": "codex",
+      "method": "visual-review",
+      "note": "Verified the TaroBird branding, synthetic device diagram or localized button artwork and inspected metadata. No personal data or real network details."
+    },
+    {
+      "path": "assets/route-ja.webp",
+      "sha256": "ef53fed40948c281826a7a75f040bf7a3e6ae5d8c784f4bf2432088bda39c83b",
+      "reviewer": "codex",
+      "method": "visual-review",
+      "note": "Verified the TaroBird branding, synthetic device diagram or localized button artwork and inspected metadata. No personal data or real network details."
+    },
+    {
+      "path": "assets/route-zh.webp",
+      "sha256": "eecd36b9be29be073ef704dfd67f12a017f0c90a9ec9c485eaedf0020f3ef6b2",
+      "reviewer": "codex",
+      "method": "visual-review",
+      "note": "Verified the TaroBird branding, synthetic device diagram or localized button artwork and inspected metadata. No personal data or real network details."
+    },
+    {
+      "path": "assets/screen-en.webp",
+      "sha256": "806bf4b0412f17f637431f5f56e6ae2fac69b765951cd266c3f2147941442b28",
+      "reviewer": "codex",
+      "method": "visual-review",
+      "note": "Verified the TaroBird branding, synthetic device diagram or localized button artwork and inspected metadata. No personal data or real network details."
+    },
+    {
+      "path": "assets/screen-ja.webp",
+      "sha256": "9ba4ec89210bd3ac197298bd9c027ed0ae7f5922538f22ab0788f63d3fa1a86c",
+      "reviewer": "codex",
+      "method": "visual-review",
+      "note": "Verified the TaroBird branding, synthetic device diagram or localized button artwork and inspected metadata. No personal data or real network details."
+    },
+    {
+      "path": "assets/screen-zh.webp",
+      "sha256": "1015b7b0de2864d7215a55359923f34f169ca8961521f4e7b907d40616e7a963",
+      "reviewer": "codex",
+      "method": "visual-review",
+      "note": "Verified the TaroBird branding, synthetic device diagram or localized button artwork and inspected metadata. No personal data or real network details."
+    },
+    {
+      "path": "assets/setup-en.webp",
+      "sha256": "3f4239cb94a824fdb516bc19386818d642b82a946f498772843ea97bf1d52c6d",
+      "reviewer": "codex",
+      "method": "visual-review",
+      "note": "Verified the TaroBird branding, synthetic device diagram or localized button artwork and inspected metadata. No personal data or real network details."
+    },
+    {
+      "path": "assets/setup-ja.webp",
+      "sha256": "afaee04d64a9842c032509ca56e7471980804afd91c0ee7d9c9fb0959f4ae99c",
+      "reviewer": "codex",
+      "method": "visual-review",
+      "note": "Verified the TaroBird branding, synthetic device diagram or localized button artwork and inspected metadata. No personal data or real network details."
+    },
+    {
+      "path": "assets/setup-zh.webp",
+      "sha256": "4f798e0e069747bc3f8920ea92d0fba4a447c2e4067b3d99912c302857892bcc",
+      "reviewer": "codex",
+      "method": "visual-review",
+      "note": "Verified the TaroBird branding, synthetic device diagram or localized button artwork and inspected metadata. No personal data or real network details."
+    },
+    {
+      "path": "assets/title-dark.webp",
+      "sha256": "b190fba0fbefd161e5fd1b014d0828af7180f966f98c4d627ba34d0149fb4dbb",
+      "reviewer": "codex",
+      "method": "visual-review",
+      "note": "Verified the TaroBird branding, synthetic device diagram or localized button artwork and inspected metadata. No personal data or real network details."
+    },
+    {
+      "path": "assets/title.webp",
+      "sha256": "327d7d13286d271357a9812a2925f5224989e1cc5940838419a9af4dee379cbd",
+      "reviewer": "codex",
+      "method": "visual-review",
+      "note": "Verified the TaroBird branding, synthetic device diagram or localized button artwork and inspected metadata. No personal data or real network details."
+    }
+  ]
+}

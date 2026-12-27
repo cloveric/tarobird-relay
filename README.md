@@ -1,72 +1,59 @@
-# TaroBird Relay
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/title-dark.webp">
+    <img src="assets/title.webp" width="660" alt="TaroBird Relay">
+  </picture>
+</p>
 
-用自己的 Linux VPS 连接家里的 TaroBird 主机。手机沿用 TaroBird 的配对和权限，VPS 只转发加密连接。中继用 Rust 编写，运行时无需 Node、数据库或云端账号。
+<p align="center">Reach your computers from your phone through a Rust relay on your own VPS.<br>Keep your TaroBird pairings and permissions. No port forwarding at home.</p>
 
-**[从零部署](docs/setup.md) · [给 Agent 的操作清单](docs/agent.md) · [运行维护](docs/operations.md) · [隐私边界](SECURITY.md)**
+<p align="center">
+  <a href="docs/setup.en.md"><img height="32" alt="Set up" src="assets/setup-en.webp"></a>
+  <a href="#agent"><img height="32" alt="Ask an agent" src="assets/agent-en.webp"></a>
+  <a href="docs/screen-udp.md#en"><img height="32" alt="Screen UDP" src="assets/screen-en.webp"></a>
+</p>
+
+<p align="center"><sub><a href="https://github.com/cloveric/tarobird">TaroBird</a> &nbsp;·&nbsp; <a href="SECURITY.md">Security</a> &nbsp;·&nbsp; <a href="README.zh-CN.md">简体中文</a> &nbsp;·&nbsp; <a href="README.ja.md">日本語</a></sub></p>
+
+<p align="center"><img src="assets/route-en.webp" width="100%" alt="One VPS links your phone to computers that each open their own authenticated tunnel."></p>
+
+## Quick start
+
+1. **Choose a Linux VPS.** Use a DNS name or a dedicated public IPv4 and a trusted HTTPS certificate. Keep the HTTPS private key on the computer running TaroBird.
+2. **Deploy with Docker Compose or systemd.** The [setup guide](docs/setup.en.md) uses TCP 8443 for your phone and TCP 7443 for outbound Host tunnels. Keep health checks on loopback.
+3. **Verify before switching.** On cellular data, verify HTTPS and the Host public key. Add the VPS route to the existing computer in TaroBird. New devices still need pairing.
+
+<a id="agent"></a>
+<details>
+<summary><b>Copy these instructions for your agent</b></summary>
 
 ```text
-手机 ── HTTPS ──▶ VPS 公网端口 A ─┐
-                                   ├── 经各自的加密隧道 ──▶ 对应主机的 HTTPS 监听
-手机 ── HTTPS ──▶ VPS 公网端口 B ─┘
-                    共享隧道入口 ◀── 每台主机主动连接，使用独立证书
+Set up a Rust relay for this TaroBird computer on my Linux VPS using this guide.
+https://github.com/cloveric/tarobird-relay/blob/main/docs/agent.md
+Keep my existing routes and pairings. Never print secrets. Check existing services first.
+Ask me to choose TCP (default) or TCP with experimental screen UDP before deployment.
+On separate ports, verify HTTPS from outside, Host identity, an attachment and reconnection.
+If enabled, verify video over UDP and fallback to TCP.
+Report results and rollback steps. Ask before switching live traffic.
 ```
 
-手机验证的是主机的 HTTPS 证书。中继根据公网端口和隧道客户端证书选择主机，不能用它登录一台尚未配对的电脑。主机不需要对家庭路由器做端口转发。
+</details>
 
-## 交给自己的 Agent
+## Do I need UDP?
 
-复制下面这段话，指定你自己的主机和 VPS。私钥、登录码和配对链接都留在设备上。
+TCP alone supports chats, files, screen control and video. For frequent remote viewing, try [screen UDP](docs/screen-udp.md#en) on the same port number as the tunnel. You can enable it for specific Hosts. The screen starts on TCP, upgrades when UDP is available and attempts to return to TCP if UDP drops. Authorized input may also use the encrypted data channel. You may need to resume control after a network change.
 
-> 请按 https://github.com/cloveric/tarobird-relay/blob/main/docs/agent.md 为这台 TaroBird 主机准备自建中继。先检查已有线路、证书和端口，用独立端口验证。从主机向外连，保留局域网和原配对。不要输出密钥。完成后说明哪台主机已连、外网 HTTPS 和主机身份是否验证、如何回退。
+## Can I share a VPS?
 
-## 已有隧道配置
+Connect up to 32 computers through one tunnel listener. Give each computer a distinct public port and tunnel certificate. See [multi-Host setup](docs/operations.md). The relay forwards encrypted traffic and can observe network addresses, timing and traffic volume. TaroBird manages pairing and screen permissions.
 
-如果已有常规自建 TCP 中继，可以复用原证书和配置副本。先在隔离端口测试，避免抢占现有服务。
+## Moving an existing relay
+
+Test a copy of your TCP or screen UDP configuration first. Control protocols v1–v4 are supported. Screen UDP requires v3 or v4. Keep your existing service for hosted relays or website multiplexing with `localTls`. The following checks local configuration and certificate files without opening any ports.
 
 ```sh
 cargo build --locked --release
 target/release/tarobird-relay --config /etc/tarobird-relay/relay.json --check
-target/release/tarobird-relay --config /etc/tarobird-relay/relay.json
 ```
 
-新建线路请先按[部署步骤](docs/setup.md)生成专用凭据。支持 DNS、独立 IPv4、systemd 和 Docker Compose。示例只需开放两个 TCP 端口。运行中可随时查询：
-
-```sh
-tarobird-relay --config /etc/tarobird-relay/relay.json --status
-```
-
-- `--check` 解析路由、CA、证书链文件与密钥，检查端口配置冲突和证书私钥匹配，不监听端口。不能证明端口空闲、证书有效期、网络可达或主机已接入。
-- `--health` 检查本机事件循环和端口配置。主机关机时仍能成功，适合健康探测。
-- `--status` 输出本地 JSON。全部主机控制连接在线才返回成功。最终验收还要实际通过公网访问 HTTPS，核对主机身份。
-
-## 兼容范围
-
-| 能力 | 当前行为 |
-|---|---|
-| 自建 TCP 隧道 | 支持控制协议 v1–v4、按需建连、v4 预热、来源地址和 IP 无 SNI 连接 |
-| 一台 VPS 多台主机 | 最多 32 台，每台独立公网端口与证书指纹，共享一个隧道入口 |
-| 控制连接丢失 | 释放旧的等待项和预热连接。已配对的数据流可继续，前提是数据连接本身和两端仍然存活 |
-| 远程屏幕 | 默认 TCP，可选[屏幕 UDP 加速](docs/screen-udp.md)，按主机授权 |
-| 其他产品功能 | 不提供托管中继账号、任意 TCP 转发或同端口网站 `localTls` 分流。含 `localTls` 等不支持字段的配置会明确报错 |
-
-本仓库只提供自建中继。设备配对、线路选择和远程控制授权仍在 [TaroBird](https://github.com/cloveric/tarobird) 内管理。已依赖额外功能的用户请保留原线路。
-
-## 复现测试
-
-Rust 1.95、Node 24 和 OpenSSL 3 或更高版本 可运行下列测试。Node 只用于测试。测试使用临时凭据，不读取日常 Hub 的配置。
-
-```sh
-cargo fmt --check
-cargo clippy --locked --all-targets -- -D warnings
-cargo test --locked
-cargo build --release --locked
-export RELAY_BIN="$PWD/target/release/tarobird-relay"
-RELAY_LOAD=1 RELAY_SLOW=1 node --test tests/protocol.mjs
-sh tests/certificates.sh  # Linux，模拟签发机构，无需真实域名
-# 另一个已装好依赖的 TaroBird 源码目录
-TAROBIRD_SOURCE=/path/to/tarobird node --test tests/interop.mjs
-```
-
-协议测试覆盖模拟旧版控制连接、重复接入、错误和重复令牌、预热超时、慢握手以及下载中途控制重连。`RELAY_LOAD=1` 追加 1,000 次独立传输并记录进程 RSS。 `RELAY_SLOW=1` 会用真实计时器验证单向心跳失效和暂停一分钟的文件传输，建议在 Linux 上运行。互通测试包含同一出口的并发请求，直接启动 TaroBird 的 RelayTunnel 和 HubServer，核对两个主机身份、按需连接、预热池、重连和代理路径上的加密数据。这些是隔离测试，不能代替公网、真实手机和长期负载验收。
-
-AGPL-3.0-only · [License](LICENSE)
+[Operations](docs/operations.md) · [Testing](docs/testing.md) · [AGPL-3.0-only](LICENSE)
