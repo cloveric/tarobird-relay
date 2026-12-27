@@ -74,6 +74,11 @@ pub struct ScreenConfig {
     hosts: Option<Vec<String>>,
     #[serde(default = "default_rate")]
     pub max_host_bitrate_mbps: f64,
+    #[serde(default = "default_replies")]
+    pub max_replies_per_second: u16,
+}
+fn default_replies() -> u16 {
+    2500
 }
 fn default_rate() -> f64 {
     10.
@@ -192,6 +197,10 @@ impl Config {
                 (1.0..=200.0).contains(&udp.max_host_bitrate_mbps),
                 "maxHostBitrateMbps must be 1..200"
             );
+            ensure!(
+                (200..=5000).contains(&udp.max_replies_per_second),
+                "maxRepliesPerSecond must be 200..5000"
+            );
             if let Some(hosts) = &udp.hosts {
                 ensure!(
                     (1..=32).contains(&hosts.len()),
@@ -278,6 +287,7 @@ mod tests {
         assert!(udp.allows([171; 32]));
         assert!(!udp.allows([172; 32]));
         assert_eq!(udp.max_host_bitrate_mbps, 10.);
+        assert_eq!(udp.max_replies_per_second, 2500);
         for bad in [
             json!(null),
             json!({}),
@@ -287,6 +297,8 @@ mod tests {
             json!({"address":"127.0.0.1","hosts":[vec!["ac";32].join(":")]}),
             json!({"address":"127.0.0.1","maxHostBitrateMbps":0}),
             json!({"address":"127.0.0.1","maxHostBitrateMbps":201}),
+            json!({"address":"127.0.0.1","maxRepliesPerSecond":199}),
+            json!({"address":"127.0.0.1","maxRepliesPerSecond":5001}),
         ] {
             v["screenUdp"] = bad;
             if let Ok(cfg) = serde_json::from_value::<Config>(v.clone()) {

@@ -27,21 +27,12 @@ impl Table {
         URL_SAFE_NO_PAD.encode(ctx.sign().as_ref())
     }
     fn challenge(
-        &mut self,
+        &self,
         addr: SocketAddrV4,
         req: &Request,
         window: u64,
-        now: Instant,
         key: Option<&hmac::Key>,
     ) -> Option<Output> {
-        let allowed = if key.is_some() {
-            self.stale.take(1, now)
-        } else {
-            self.allow_reply(addr, now)
-        };
-        if !allowed {
-            return None;
-        }
         let error: &[u8] = if key.is_some() {
             b"\0\0\x04\x26Stale Nonce"
         } else {
@@ -89,7 +80,8 @@ impl Table {
         match req.kind {
             BINDING => {
                 return self
-                    .allow_reply(addr, now)
+                    .bindings
+                    .allow(addr, now)
                     .then(|| Output::response(addr, req.reply(&[(MAPPED, &address(addr))], None)));
             }
             SEND => {
@@ -114,7 +106,10 @@ impl Table {
                     && req.authenticated(&pair.ends[i].key)
             });
         let Some((id, i)) = candidate else {
-            return self.challenge(addr, &req, window, now, None);
+            if !self.challenges.allow(addr, now) {
+                return None;
+            }
+            return self.challenge(addr, &req, window, None);
         };
         let valid = req.get(NONCE).is_some_and(|n| {
             [window, window.saturating_sub(1)]
@@ -122,8 +117,12 @@ impl Table {
                 .any(|w| n == self.nonce(addr, w).as_bytes())
         });
         if !valid {
-            let key = self.pairs[&id].ends[i].key.clone();
-            return self.challenge(addr, &req, window, now, Some(&key));
+            // Only an authenticated request can spend this Host's allowance.
+            let pair = &self.pairs[&id];
+            if !self.quotas.get_mut(&pair.owner.0)?.stale.take(1, now) {
+                return None;
+            }
+            return self.challenge(addr, &req, window, Some(&pair.ends[i].key));
         }
         let end = &mut self.pairs.get_mut(&id)?.ends[i];
         let key = &end.key;

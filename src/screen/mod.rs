@@ -98,6 +98,7 @@ struct Quota {
     bytes: u64,
     drops: u64,
     budget: Bucket,
+    stale: Bucket,
 }
 struct Bucket {
     left: f64,
@@ -125,24 +126,41 @@ impl Bucket {
         true
     }
 }
+// Independent limits for discovery and authentication. Fixed-size
+// per-source buckets bound memory without keeping a list of IP addresses.
+struct ReplyBudget {
+    total: Bucket,
+    sources: Box<[Bucket]>,
+    hash: RandomState,
+}
+impl ReplyBudget {
+    fn new(rate: u16, now: Instant) -> Self {
+        let rate = f64::from(rate);
+        Self {
+            total: Bucket::new(rate, rate * 2., now),
+            sources: (0..4096).map(|_| Bucket::new(40., 80., now)).collect(),
+            hash: RandomState::new(),
+        }
+    }
+    fn allow(&mut self, addr: SocketAddrV4, now: Instant) -> bool {
+        let index = self.hash.hash_one(addr.ip()) as usize % self.sources.len();
+        self.sources[index].take(1, now) && self.total.take(1, now)
+    }
+}
 struct Table {
     pairs: HashMap<Uuid, Pair>,
     users: HashMap<String, End>,
     remotes: HashMap<SocketAddrV4, End>,
     quotas: HashMap<u16, Quota>,
     bytes_per_sec: f64,
-    replies: Bucket,
-    // A noisy source cannot consume the entire anonymous response budget.
-    // Hash into a fixed table to bound state even with spoofed source IPs.
-    sources: Box<[Bucket]>,
-    hash: RandomState,
-    stale: Bucket,
+    bindings: ReplyBudget,
+    challenges: ReplyBudget,
     start: Instant,
     nonce_key: hmac::Key,
     addr: SocketAddrV4,
 }
 impl Table {
-    fn new(addr: SocketAddrV4, mbps: f64) -> Self {
+    fn new(addr: SocketAddrV4, mbps: f64, rate: u16) -> Self {
         let start = Instant::now();
         let nonce_key =
             hmac::Key::generate(hmac::HMAC_SHA256, &SystemRandom::new()).expect("system entropy");
@@ -152,18 +170,12 @@ impl Table {
             remotes: HashMap::new(),
             quotas: HashMap::new(),
             bytes_per_sec: mbps * 125_000.0,
-            replies: Bucket::new(200., 400., start),
-            hash: RandomState::new(),
-            sources: (0..1024).map(|_| Bucket::new(40., 80., start)).collect(),
-            stale: Bucket::new(200., 400., start),
+            bindings: ReplyBudget::new(rate, start),
+            challenges: ReplyBudget::new(rate, start),
             start,
             nonce_key,
             addr,
         }
-    }
-    fn allow_reply(&mut self, addr: SocketAddrV4, now: Instant) -> bool {
-        let index = self.hash.hash_one(addr.ip()) as usize % self.sources.len();
-        self.sources[index].take(1, now) && self.replies.take(1, now)
     }
     fn count(&self, port: u16) -> usize {
         self.pairs.values().filter(|p| p.owner.0 == port).count()
@@ -184,6 +196,7 @@ impl Table {
             bytes: 0,
             drops: 0,
             budget: Bucket::new(self.bytes_per_sec, self.bytes_per_sec / 2., now),
+            stale: Bucket::new(40., 80., now),
         });
         let ends = peers.map(Peer::into_slot);
         for (i, end) in ends.iter().enumerate() {
@@ -236,7 +249,11 @@ impl Screen {
         let advertised = SocketAddrV4::new(cfg.address, port);
         Arc::new(Self {
             advertised,
-            table: Mutex::new(Table::new(advertised, cfg.max_host_bitrate_mbps)),
+            table: Mutex::new(Table::new(
+                advertised,
+                cfg.max_host_bitrate_mbps,
+                cfg.max_replies_per_second,
+            )),
         })
     }
     pub fn ready(&self) -> Value {
@@ -366,16 +383,34 @@ mod tests {
         assert_eq!(screen.usage(8443).2, 0);
     }
     #[test]
+    fn authenticated_refresh_is_isolated_between_hosts() {
+        let cfg = serde_json::from_value(json!({"address":"127.0.0.1"})).unwrap();
+        let screen = Screen::new(&cfg, 7443);
+        for port in [443, 8443] {
+            screen
+                .control(Owner::new(port), grant(Uuid::new_v4()))
+                .unwrap();
+        }
+        let mut t = screen.table.lock().unwrap();
+        let now = t.start;
+        let a = &mut t.quotas.get_mut(&443).unwrap().stale;
+        assert!(a.take(80, now));
+        assert!(!a.take(1, now));
+        assert!(t.quotas.get_mut(&8443).unwrap().stale.take(1, now));
+    }
+    #[test]
     fn burst_limits_refill_and_one_source_cannot_spend_the_global_budget() {
-        let mut t = Table::new("127.0.0.1:7443".parse().unwrap(), 1.);
+        let mut t = Table::new("127.0.0.1:7443".parse().unwrap(), 1., 200);
         let now = t.start;
         let src = "127.0.0.1:3210".parse().unwrap();
         for _ in 0..80 {
-            assert!(t.allow_reply(src, now));
+            assert!(t.bindings.allow(src, now));
         }
-        assert!(!t.allow_reply(src, now));
-        assert_eq!(t.replies.left, 320.);
-        assert!(t.allow_reply(src, now + Duration::from_secs(1)));
+        assert!(!t.bindings.allow(src, now));
+        assert_eq!(t.bindings.total.left, 320.);
+        assert!(t.bindings.allow(src, now + Duration::from_secs(1)));
+        t.bindings.total.left = 0.;
+        assert!(t.challenges.allow(src, now + Duration::from_secs(1)));
         let mut b = Bucket::new(100., 50., now);
         assert!(b.take(50, now));
         assert!(!b.take(1, now));

@@ -25,8 +25,18 @@ struct Limit {
     slots: Arc<Semaphore>,
     registered: usize,
 }
-#[derive(Default)]
-struct Handshakes(Mutex<HashMap<IpAddr, Limit>>);
+struct Handshakes {
+    sources: Mutex<HashMap<IpAddr, Limit>>,
+    waiting: Semaphore,
+}
+impl Default for Handshakes {
+    fn default() -> Self {
+        Self {
+            sources: Mutex::default(),
+            waiting: Semaphore::new(128),
+        }
+    }
+}
 
 // Registration covers both waiting and active handshakes, including cancellation.
 struct Registration(Arc<Handshakes>, IpAddr);
@@ -36,7 +46,7 @@ pub(crate) struct Slot {
 }
 impl Drop for Registration {
     fn drop(&mut self) {
-        let mut m = self.0.0.lock().unwrap();
+        let mut m = self.0.sources.lock().unwrap();
         let entry = m.get_mut(&self.1).unwrap();
         entry.registered -= 1;
         if entry.registered == 0 {
@@ -45,13 +55,23 @@ impl Drop for Registration {
     }
 }
 impl Handshakes {
+    async fn tunnel(
+        self: &Arc<Self>,
+        ip: IpAddr,
+        active: &Arc<Semaphore>,
+    ) -> Option<(Slot, OwnedSemaphorePermit)> {
+        let handshake = self.acquire(ip, 32).await?;
+        let active = active.clone().try_acquire_owned().ok()?;
+        Some((handshake, active))
+    }
+
     async fn acquire(self: &Arc<Self>, ip: IpAddr, max: usize) -> Option<Slot> {
         let key = match ip.to_canonical() {
             IpAddr::V6(v) => IpAddr::V6((u128::from(v) & (u128::MAX << 64)).into()),
             v => v,
         };
         let slots = {
-            let mut map = self.0.lock().unwrap();
+            let mut map = self.sources.lock().unwrap();
             let entry = map.entry(key).or_insert_with(|| Limit {
                 slots: Arc::new(Semaphore::new(max)),
                 registered: 0,
@@ -65,10 +85,18 @@ impl Handshakes {
             entry.slots.clone()
         };
         let registration = Registration(self.clone(), key);
-        let permit = timeout(Duration::from_secs(1), slots.acquire_owned())
-            .await
-            .ok()?
-            .ok()?;
+        // Only contended sources enter the bounded waiting room. A new
+        // source can still use a free handshake slot when that room is full.
+        let permit = match slots.clone().try_acquire_owned() {
+            Ok(permit) => permit,
+            Err(_) => {
+                let _waiting = self.waiting.try_acquire().ok()?;
+                timeout(Duration::from_secs(1), slots.acquire_owned())
+                    .await
+                    .ok()?
+                    .ok()?
+            }
+        };
         Some(Slot {
             _permit: permit,
             _registration: registration,
@@ -296,10 +324,7 @@ async fn serve(cfg: Config, acceptor: tokio_rustls::TlsAcceptor) -> Result<()> {
                     return;
                 };
                 drop(reader);
-                let Ok(slot) = slots.try_acquire_owned() else {
-                    return;
-                };
-                let Some(handshake) = ips.acquire(ip, 32).await else {
+                let Some((handshake, slot)) = ips.tunnel(ip, &slots).await else {
                     return;
                 };
                 let Ok(Ok(tls)) = timeout(stream::OPEN, start.into_stream(tls)).await else {
@@ -398,8 +423,42 @@ mod tests {
             );
             drop(guard);
             assert!(ips.acquire(next.parse().unwrap(), 1).await.is_some());
-            assert!(ips.0.lock().unwrap().is_empty());
+            assert!(ips.sources.lock().unwrap().is_empty());
         }
+    }
+    #[tokio::test]
+    async fn queued_sources_do_not_reserve_global_tunnel_slots() {
+        let ips = Arc::new(Handshakes::default());
+        let active = Arc::new(Semaphore::new(128));
+        let mut held = Vec::new();
+        let mut queued = Vec::new();
+        for addr in ["192.0.2.1", "192.0.2.10"] {
+            let ip = addr.parse().unwrap();
+            for _ in 0..32 {
+                held.push(ips.tunnel(ip, &active).await.unwrap());
+            }
+            for _ in 0..64 {
+                let mut wait = Box::pin(ips.tunnel(ip, &active));
+                std::future::poll_fn(|cx| {
+                    assert!(wait.as_mut().poll(cx).is_pending());
+                    std::task::Poll::Ready(())
+                })
+                .await;
+                queued.push(wait);
+            }
+        }
+        assert_eq!(active.available_permits(), 64);
+        assert_eq!(ips.waiting.available_permits(), 0);
+        let third = "127.0.0.1".parse().unwrap();
+        for _ in 0..32 {
+            held.push(ips.tunnel(third, &active).await.unwrap());
+        }
+        assert!(ips.tunnel(third, &active).await.is_none());
+        drop(queued);
+        drop(held);
+        assert_eq!(active.available_permits(), 128);
+        assert_eq!(ips.waiting.available_permits(), 128);
+        assert!(ips.sources.lock().unwrap().is_empty());
     }
     #[tokio::test]
     async fn control_lines_are_bounded_and_separate() {
