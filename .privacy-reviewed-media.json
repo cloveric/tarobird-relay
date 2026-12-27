@@ -24,24 +24,24 @@
     },
     {
       "path": "assets/route-en.webp",
-      "sha256": "5efaa1e945bb5d8e142baa5279caac7dca4d7ccd9e78af2d51c9b130d34f776e",
-      "reviewer": "codex",
+      "sha256": "9a86c5e9ea79af9e67896be613e2853be4ed43deafb6e622dd1e19de7424748b",
+      "reviewer": "claude",
       "method": "visual-review",
-      "note": "Verified the TaroBird branding, synthetic device diagram or localized button artwork and inspected metadata. No personal data or real network details."
+      "note": "Looked at every picture: TaroBird demo captures with fictional conversations, preset avatars, generic computer names, example ports and drawn device art. No personal data or real network details."
     },
     {
       "path": "assets/route-ja.webp",
-      "sha256": "ef53fed40948c281826a7a75f040bf7a3e6ae5d8c784f4bf2432088bda39c83b",
-      "reviewer": "codex",
+      "sha256": "2043bc13bf3f2feb370a4fc9d0e3c76fcf599193a8dbb28044e8b610b278e08c",
+      "reviewer": "claude",
       "method": "visual-review",
-      "note": "Verified the TaroBird branding, synthetic device diagram or localized button artwork and inspected metadata. No personal data or real network details."
+      "note": "Looked at every picture: TaroBird demo captures with fictional conversations, preset avatars, generic computer names, example ports and drawn device art. No personal data or real network details."
     },
     {
       "path": "assets/route-zh.webp",
-      "sha256": "eecd36b9be29be073ef704dfd67f12a017f0c90a9ec9c485eaedf0020f3ef6b2",
-      "reviewer": "codex",
+      "sha256": "ecb526431116d2b64b77a803f8e62c52475abdab6b996c4ed2b4808c195b49c4",
+      "reviewer": "claude",
       "method": "visual-review",
-      "note": "Verified the TaroBird branding, synthetic device diagram or localized button artwork and inspected metadata. No personal data or real network details."
+      "note": "Looked at every picture: TaroBird demo captures with fictional conversations, preset avatars, generic computer names, example ports and drawn device art. No personal data or real network details."
     },
     {
       "path": "assets/screen-en.webp",
@@ -84,6 +84,111 @@
       "reviewer": "codex",
       "method": "visual-review",
       "note": "Verified the TaroBird branding, synthetic device diagram or localized button artwork and inspected metadata. No personal data or real network details."
+    },
+    {
+      "path": "assets/steps-en.webp",
+      "sha256": "24a5473edb8dc2d315e181f0318a6a95db7ffcfe79b6d5ebabdf7d904933285f",
+      "reviewer": "claude",
+      "method": "visual-review",
+      "note": "Looked at every picture: TaroBird demo captures with fictional conversations, preset avatars, generic computer names, example ports and drawn device art. No personal data or real network details."
+    },
+    {
+      "path": "assets/steps-ja.webp",
+      "sha256": "d4d5f483d5ddee581ae87c8375cb7e453e36af1dc07d82246eb65b2f0097b4a5",
+      "reviewer": "claude",
+      "method": "visual-review",
+      "note": "Looked at every picture: TaroBird demo captures with fictional conversations, preset avatars, generic computer names, example ports and drawn device art. No personal data or real network details."
+    },
+    {
+      "path": "assets/steps-zh.webp",
+      "sha256": "fa2dec76ffe3f14c4e0a183dd9b5ae22e3c11d0318ec2ebc578d099a4a914960",
+      "reviewer": "claude",
+      "method": "visual-review",
+      "note": "Looked at every picture: TaroBird demo captures with fictional conversations, preset avatars, generic computer names, example ports and drawn device art. No personal data or real network details."
+    },
+    {
+      "path": "assets/tile-hosts-en.webp",
+      "sha256": "5aeb973856f7efde421d48dedd2e22dd9e3c828c9091b99464aec2be43a27dbd",
+      "reviewer": "claude",
+      "method": "visual-review",
+      "note": "Looked at every picture: TaroBird demo captures with fictional conversations, preset avatars, generic computer names, example ports and drawn device art. No personal data or real network details."
+    },
+    {
+      "path": "assets/tile-hosts-ja.webp",
+      "sha256": "7b8c5539007f7ff0dae36733593d899713a830caffde3efdc8b22e03484a511e",
+      "reviewer": "claude",
+      "method": "visual-review",
+      "note": "Looked at every picture: TaroBird demo captures with fictional conversations, preset avatars, generic computer names, example ports and drawn device art. No personal data or real network details."
+    },
+    {
+      "path": "assets/tile-hosts-zh.webp",
+      "sha256": "9fea6c3ad872e287b0bfd71e4ae611ef0b4528d020dcbb17e0d77070a0a5cf90",
+      "reviewer": "claude",
+      "method": "visual-review",
+      "note": "Looked at every picture: TaroBird demo captures with fictional conversations, preset avatars, generic computer names, example ports and drawn device art. No personal data or real network details."
+    },
+    {
+      "path": "assets/tile-keys-en.webp",
+      "sha256": "d427cc284a18c76a0d586eef9462430eb7d94af6ca2413e4537b768de112b944",
+      "reviewer": "claude",
+      "method": "visual-review",
+      "note": "Looked at every picture: TaroBird demo captures with fictional conversations, preset avatars, generic computer names, example ports and drawn device art. No personal data or real network details."
+    },
+    {
+      "path": "assets/tile-keys-ja.webp",
+      "sha256": "0b50e2aa3714d7891c269177671519bc6af9c638bbda5e0031662d0cb0c25d66",
+      "reviewer": "claude",
+      "method": "visual-review",
+      "note": "Looked at every picture: TaroBird demo captures with fictional conversations, preset avatars, generic computer names, example ports and drawn device art. No personal data or real network details."
+    },
+    {
+      "path": "assets/tile-keys-zh.webp",
+      "sha256": "41bd33cbba5c841c8dc6926a2bd990f5e8635dc78b83d8716c62553063e8f6ae",
+      "reviewer": "claude",
+      "method": "visual-review",
+      "note": "Looked at every picture: TaroBird demo captures with fictional conversations, preset avatars, generic computer names, example ports and drawn device art. No personal data or real network details."
+    },
+    {
+      "path": "assets/tile-ports-en.webp",
+      "sha256": "8fbc6a2afba47f2601385e56e99eecb42cdb451833a97ff0caa2d057872ea104",
+      "reviewer": "claude",
+      "method": "visual-review",
+      "note": "Looked at every picture: TaroBird demo captures with fictional conversations, preset avatars, generic computer names, example ports and drawn device art. No personal data or real network details."
+    },
+    {
+      "path": "assets/tile-ports-ja.webp",
+      "sha256": "310977218121b66e33e9eef5f3746c4535b5f5835f9c7decb154e799f4ca3d14",
+      "reviewer": "claude",
+      "method": "visual-review",
+      "note": "Looked at every picture: TaroBird demo captures with fictional conversations, preset avatars, generic computer names, example ports and drawn device art. No personal data or real network details."
+    },
+    {
+      "path": "assets/tile-ports-zh.webp",
+      "sha256": "e850053b406651d9fc51d068ae8917453dbc9fec895ff70b7885d516a91703bd",
+      "reviewer": "claude",
+      "method": "visual-review",
+      "note": "Looked at every picture: TaroBird demo captures with fictional conversations, preset avatars, generic computer names, example ports and drawn device art. No personal data or real network details."
+    },
+    {
+      "path": "assets/tile-screen-en.webp",
+      "sha256": "fdf5ba4f280052ec4e85f9e0fe5646725c6f2fd5b2e70e6474b58e1c8e63ab03",
+      "reviewer": "claude",
+      "method": "visual-review",
+      "note": "Looked at every picture: TaroBird demo captures with fictional conversations, preset avatars, generic computer names, example ports and drawn device art. No personal data or real network details."
+    },
+    {
+      "path": "assets/tile-screen-ja.webp",
+      "sha256": "5d87a0ed4fdf49fb2707b1b3cf8ce431ffe7b0a3a38cdeeabfb5cbf01cbebb0e",
+      "reviewer": "claude",
+      "method": "visual-review",
+      "note": "Looked at every picture: TaroBird demo captures with fictional conversations, preset avatars, generic computer names, example ports and drawn device art. No personal data or real network details."
+    },
+    {
+      "path": "assets/tile-screen-zh.webp",
+      "sha256": "11e54dff198fec8e6599da3dd8a8965a432646d2b6d914f24f346e46c6ba5bc3",
+      "reviewer": "claude",
+      "method": "visual-review",
+      "note": "Looked at every picture: TaroBird demo captures with fictional conversations, preset avatars, generic computer names, example ports and drawn device art. No personal data or real network details."
     },
     {
       "path": "assets/title-dark.webp",
