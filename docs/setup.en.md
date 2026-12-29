@@ -43,6 +43,8 @@ Choose one method. After verifying installation, securely remove the temporary c
 
 ### Docker Compose
 
+The official image `ghcr.io/cloveric/tarobird-relay` supports `linux/amd64` and `linux/arm64`. Compose uses `latest`; to stay on one release, write `TAROBIRD_RELAY_VERSION=0.1.0` to a file named `.env` next to `compose.yaml`. To build this checkout instead, run `docker compose build` in place of `docker compose pull`.
+
 Stop if the destination already exists. Confirm UID 65532 is unassigned or substitute its mapped UID if using user namespaces. For UDP, replace **every** `docker compose` below with `docker compose -f compose.yaml -f compose.udp.yaml` and allow UDP on the tunnel port in both firewalls.
 
 ```sh
@@ -52,7 +54,7 @@ for file in relay.json tunnel-ca.pem tunnel-server.pem tunnel-server.key; do
   sudo install -m 0600 -o 65532 -g 65532 "$HOME/relay-stage/$file" /etc/tarobird-relay/
 done
 sudo chown 65532:65532 /etc/tarobird-relay
-docker compose build
+docker compose pull
 docker compose run --rm --no-deps relay --check
 docker compose up -d
 docker compose exec -T relay tarobird-relay --health

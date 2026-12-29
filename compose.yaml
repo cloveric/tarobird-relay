@@ -1,7 +1,9 @@
 services:
   relay:
+    # The official image. Set TAROBIRD_RELAY_VERSION to stay on one release.
+    image: ghcr.io/cloveric/tarobird-relay:${TAROBIRD_RELAY_VERSION:-latest}
+    # Only used with --build, to run this checkout instead.
     build: .
-    image: tarobird-relay:local
     restart: unless-stopped
     user: "65532:65532"
     read_only: true
