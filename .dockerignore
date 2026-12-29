@@ -3,6 +3,8 @@
 !Cargo.toml
 !src/
 !src/*.rs
+!src/arcade/
+!src/arcade/*.rs
 !src/screen/
 !src/screen/*.rs
 !LICENSE

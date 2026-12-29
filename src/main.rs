@@ -1,3 +1,4 @@
+mod arcade;
 mod config;
 mod relay;
 mod screen;
@@ -365,7 +366,10 @@ async fn terminate() {
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<()> {
-    let mut args = std::env::args_os().skip(1);
+    let mut args = std::env::args_os().skip(1).peekable();
+    if args.next_if(|a| a == "arcade").is_some() {
+        return arcade::main(args).await;
+    }
     let mut path = PathBuf::from("relay.json");
     let mut mode = "serve";
     while let Some(arg) = args.next() {
@@ -380,7 +384,7 @@ async fn main() -> Result<()> {
             }
             Some("--help" | "-h") => {
                 println!(
-                    "tarobird-relay [--config relay.json] [--check | --status | --health]\n--check validates routes and TLS files without listening\n--health succeeds when the event loop responds, even with offline hosts\n--status prints local health JSON, succeeds when all hosts are connected"
+                    "tarobird-relay [--config relay.json] [--check | --status | --health]\n--check validates routes and TLS files without listening\n--health succeeds when the event loop responds, even with offline hosts\n--status prints local health JSON, succeeds when all hosts are connected\n\ntarobird-relay arcade --help shows the rooms for TaroBird Arcade"
                 );
                 return Ok(());
             }

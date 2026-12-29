@@ -1,0 +1,29 @@
+# Rooms for TaroBird Arcade. Independent of compose.yaml, see docs/arcade.md.
+name: tarobird-relay-arcade
+services:
+  arcade:
+    build: .
+    image: tarobird-relay:local
+    command: ["arcade"]
+    restart: unless-stopped
+    # Limits apply per player address, which a bridge network can hide.
+    network_mode: host
+    user: "65532:65532"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 16
+    mem_limit: 128m
+    cpus: 0.5
+    ulimits:
+      core: 0
+      nofile:
+        soft: 16384
+        hard: 16384
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/tarobird-relay", "arcade", "--health"]
+      interval: 30s
+      timeout: 6s
+      retries: 3

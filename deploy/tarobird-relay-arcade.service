@@ -1,0 +1,39 @@
+[Unit]
+Description=TaroBird Arcade rooms
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=10
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=tarobird-relay-arcade
+StateDirectoryMode=0700
+# Optional: ARCADE_ARGS=--private --key-file /var/lib/tarobird-relay-arcade/open.key
+EnvironmentFile=-/etc/default/tarobird-relay-arcade
+ExecStart=/usr/local/bin/tarobird-relay-arcade arcade $ARCADE_ARGS
+Restart=on-failure
+RestartSec=10
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+CapabilityBoundingSet=
+LimitNOFILE=16384
+LimitCORE=0
+# Games must never slow down the TaroBird tunnel on the same server.
+CPUWeight=50
+CPUQuota=50%
+MemoryHigh=96M
+MemoryMax=128M
+TasksMax=16
+
+[Install]
+WantedBy=multi-user.target
