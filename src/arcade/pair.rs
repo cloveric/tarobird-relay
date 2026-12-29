@@ -62,7 +62,14 @@ async fn forward(arcade: &Arcade, host: &mut End, player: &mut End, cut: oneshot
         return;
     }
     let settings = arcade.settings;
-    let meter = || Meter::new(settings.steady, settings.bulk, &arcade.shared);
+    let meter = || {
+        Meter::new(
+            settings.steady,
+            settings.bulk,
+            settings.refill,
+            &arcade.shared,
+        )
+    };
     let last = Mutex::new(Instant::now());
     let to_player = pump(&mut host.reader, &mut player.writer, meter(), &last, arcade);
     let to_host = pump(&mut player.reader, &mut host.writer, meter(), &last, arcade);

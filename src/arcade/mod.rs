@@ -57,8 +57,10 @@ pub struct Settings {
     drain: Duration,
     /// Bytes per second and direction that always pass.
     steady: f64,
-    /// Extra bytes per direction for savestates.
+    /// Extra bytes per direction for savestates. A full PS2 state is 32 MiB.
     bulk: f64,
+    /// Bytes per second by which `bulk` comes back.
+    refill: f64,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -76,7 +78,8 @@ impl Default for Settings {
             play_idle: s(60),
             drain: s(1),
             steady: 32. * 1024.,
-            bulk: 32. * 1024. * 1024.,
+            bulk: 128. * 1024. * 1024.,
+            refill: 1024. * 1024.,
         }
     }
 }

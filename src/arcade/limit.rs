@@ -69,19 +69,20 @@ impl PerSource {
 }
 
 /// One direction of one game. Input frames always fit in `steady`. Savestates
-/// spend `bulk`, and all rooms together share `shared` for them, so somebody
-/// joining elsewhere never delays a running game.
+/// spend `bulk`, which comes back by `refill` per second, and all rooms together
+/// share `shared` for them, so somebody joining elsewhere never delays a running
+/// game.
 pub struct Meter<'a> {
     steady: Bucket,
     bulk: Bucket,
     shared: &'a Mutex<Bucket>,
 }
 impl<'a> Meter<'a> {
-    pub fn new(steady: f64, bulk: f64, shared: &'a Mutex<Bucket>) -> Self {
+    pub fn new(steady: f64, bulk: f64, refill: f64, shared: &'a Mutex<Bucket>) -> Self {
         let now = Instant::now();
         Self {
             steady: Bucket::new(steady, steady, now),
-            bulk: Bucket::new(bulk, steady, now),
+            bulk: Bucket::new(bulk, refill, now),
             shared,
         }
     }
@@ -133,7 +134,7 @@ mod tests {
         let now = Instant::now();
         let shared = Mutex::new(Bucket::new(20_000., 1., now));
         let _ = shared.lock().unwrap().take(20_000., now);
-        let mut game = Meter::new(32_768., 1e6, &shared);
+        let mut game = Meter::new(32_768., 1e6, 32_768., &shared);
         let start = Instant::now();
         for _ in 0..600 {
             game.pass(160).await;
@@ -146,7 +147,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_tunnel_through_a_room_gets_slow() {
         let shared = Mutex::new(Bucket::new(1e9, 1e9, Instant::now()));
-        let mut m = Meter::new(32_768., 1_048_576., &shared);
+        let mut m = Meter::new(32_768., 1_048_576., 32_768., &shared);
         let start = Instant::now();
         for _ in 0..64 {
             m.pass(16_384).await;
@@ -158,5 +159,24 @@ mod tests {
         }
         let took = start.elapsed().as_secs();
         assert!((80..=100).contains(&took), "{took}");
+    }
+    #[tokio::test(start_paused = true)]
+    async fn full_console_states_fit_one_after_another() {
+        const MIB: usize = 1024 * 1024;
+        let settings = super::super::Settings::default();
+        let shared = Mutex::new(Bucket::new(1e9, 1e9, Instant::now()));
+        let mut m = Meter::new(settings.steady, settings.bulk, settings.refill, &shared);
+        // Joining and three corrections with an incompressible 32 MiB of memory.
+        let start = Instant::now();
+        for _ in 0..4 * 32 * MIB / 16_384 {
+            m.pass(16_384).await;
+        }
+        assert!(start.elapsed() < Duration::from_secs(1));
+        // One more right after that waits for the refill, not for a quarter hour.
+        for _ in 0..32 * MIB / 16_384 {
+            m.pass(16_384).await;
+        }
+        let took = start.elapsed().as_secs();
+        assert!((28..=33).contains(&took), "{took}");
     }
 }
