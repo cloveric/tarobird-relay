@@ -53,6 +53,8 @@ scp "$WORK/vps/relay.json" "$WORK/vps/tunnel-ca.pem" \
 
 若选用屏幕 UDP，将下文每个 `docker compose` 替换为 `docker compose -f compose.yaml -f compose.udp.yaml`，按[加速指南](screen-udp.md)配置。
 
+官方镜像 `ghcr.io/cloveric/tarobird-relay` 支持 `linux/amd64` 和 `linux/arm64`。Compose 默认使用 `latest`；想固定版本，在 `compose.yaml` 旁边的 `.env` 文件里写 `TAROBIRD_RELAY_VERSION=0.1.0`。想用本目录源码构建，把下面的 `docker compose pull` 换成 `docker compose build`。
+
 使用 Linux 上的 Docker Engine 和 Compose。配置文件以只读方式挂载给容器内的非特权用户。以下命令针对全新安装，目录已存在时停止。确认 UID 65532 没有分配给其他本机用户。启用了用户命名空间映射的环境需使用相应的宿主 UID。
 
 ```sh
@@ -62,7 +64,7 @@ for file in relay.json tunnel-ca.pem tunnel-server.pem tunnel-server.key; do
   sudo install -m 0600 -o 65532 -g 65532 "$HOME/relay-stage/$file" /etc/tarobird-relay/
 done
 sudo chown 65532:65532 /etc/tarobird-relay
-docker compose build
+docker compose pull
 docker compose run --rm --no-deps relay --check
 docker compose up -d
 docker compose exec -T relay tarobird-relay --health

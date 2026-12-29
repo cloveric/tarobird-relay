@@ -43,6 +43,8 @@ scp "$WORK/vps/relay.json" "$WORK/vps/tunnel-ca.pem" \
 
 ### Docker Compose
 
+公式イメージ `ghcr.io/cloveric/tarobird-relay` は `linux/amd64` と `linux/arm64` に対応しています。Compose は既定で `latest` を使います。バージョンを固定するには、`compose.yaml` と同じ場所の `.env` に `TAROBIRD_RELAY_VERSION=0.1.0` と書きます。このソースからビルドする場合は、下の `docker compose pull` を `docker compose build` に置き換えます。
+
 既存ディレクトリは上書きせず、UID 65532 が未使用であることを確認します。ユーザー名前空間に合わせて調整してください。UDP を使う場合は各 `docker compose` を `docker compose -f compose.yaml -f compose.udp.yaml` に置き換え、クラウドと VPS の両方でトンネルと同じ番号の UDP を許可します。
 
 ```sh
@@ -52,7 +54,7 @@ for file in relay.json tunnel-ca.pem tunnel-server.pem tunnel-server.key; do
   sudo install -m 0600 -o 65532 -g 65532 "$HOME/relay-stage/$file" /etc/tarobird-relay/
 done
 sudo chown 65532:65532 /etc/tarobird-relay
-docker compose build
+docker compose pull
 docker compose run --rm --no-deps relay --check
 docker compose up -d
 docker compose exec -T relay tarobird-relay --health

@@ -35,7 +35,8 @@ sh deploy/prepare.sh relay.example.org ./private-relay --screen-udp 192.0.2.10
 
 ```sh
 docker compose -f compose.yaml -f compose.udp.yaml config
-docker compose -f compose.yaml -f compose.udp.yaml up -d --build
+docker compose -f compose.yaml -f compose.udp.yaml pull
+docker compose -f compose.yaml -f compose.udp.yaml up -d
 ```
 
 ## 验收与回退
