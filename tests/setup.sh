@@ -76,6 +76,8 @@ status aaaaaaaaaaaaaaaa | jq -r .chain | cmp - "$tmp/before" || bad 'the certifi
 test "$(sudo docker ps -q --filter name=tarobird-relay- | wc -l)" = 2 || bad 'expected two containers'
 
 check 'A second computer gets its own ports'
+# Named before the line runs, for the firewall. Asking does not request anything.
+status bbbbbbbbbbbbbbbb | jq -e '.publicPort == 8444 and .tunnelPort == 7444 and .installed == false and .chain == null' >/dev/null || bad 'the next ports are not named'
 run "$(code bbbbbbbbbbbbbbbb)" | tail -3
 status bbbbbbbbbbbbbbbb | jq -e '.publicPort == 8444 and .tunnelPort == 7444' >/dev/null || bad 'wrong ports for the second computer'
 wait_for_chain bbbbbbbbbbbbbbbb
@@ -92,7 +94,7 @@ matches aaaaaaaaaaaaaaaa
 tunnel aaaaaaaaaaaaaaaa 7443
 
 check 'Nothing else is served, no private key lies in the web folder'
-for path in / /.well-known/tarobird/ /.well-known/tarobird/cccccccccccccccc.json /.well-known/acme-challenge/../../sites/aaaaaaaaaaaaaaaa/hub.csr /serve.py; do
+for path in / /.well-known/tarobird/ /.well-known/acme-challenge/../../sites/aaaaaaaaaaaaaaaa/hub.csr /serve.py; do
   test "$(curl -s --path-as-is -o /dev/null -w '%{http_code}' "http://$address$path")" = 404 || bad "$path is served"
 done
 if sudo grep -rl 'PRIVATE KEY' /opt/tarobird-relay | grep -v '/config/tunnel-server.key$' | grep -v '/web/data/certbot/accounts/'; then bad 'an unexpected private key'; fi

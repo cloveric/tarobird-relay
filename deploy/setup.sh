@@ -310,7 +310,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try:
             info = json.loads(read(site, "site.json"))
         except OSError:
-            return None
+            # Not installed yet. The ports it will get, so that TaroBird can
+            # name them for the firewall before the line runs.
+            used = {json.loads(read(other, "site.json"))["publicPort"] for other in os.listdir(SITES)}
+            free = next((port for port in range(8443, 8451) if port not in used), None)
+            return free and json.dumps({
+                "v": 1, "publicPort": free, "tunnelPort": free - 1000,
+                "chain": None, "problem": None, "installed": False,
+            }).encode()
         chain, _ = current(site)
         if chain is None and site not in asked:
             asked.add(site)

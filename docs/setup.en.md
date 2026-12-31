@@ -6,7 +6,7 @@
 
 If TaroBird on your computer asks for the IP of your server under Settings → Devices & network → this computer → Your own server, use that and skip the steps below. Copy the line it shows and run it on the server. The certificate, the tunnel and the address are set up for you.
 
-TCP 80, 8443 and 7443 of the server must be reachable from outside, no website may use port 80, and the server needs access to GitHub, ghcr.io and Docker Hub. Running the same line again updates the relay.
+TCP 80, 8443 and 7443 of the server must be reachable from outside. Each further computer needs one more pair (8444 and 7444, and so on). TaroBird names the ports to open and tells you which are still blocked. No website may use port 80, and the server needs access to GitHub, ghcr.io and Docker Hub. Running the same line again updates the relay.
 
 To stop using it, remove it in TaroBird first. Then delete the listed `tarobird-relay-…` containers and the files on the server:
 
