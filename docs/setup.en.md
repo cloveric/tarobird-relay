@@ -2,6 +2,22 @@
 
 [English](setup.en.md) · [简体中文](setup.md) · [日本語](setup.ja.md)
 
+## Install with one line
+
+If TaroBird on your computer asks for the IP of your server under Settings → Devices & network → this computer → Your own server, use that and skip the steps below. Copy the line it shows and run it on the server. The certificate, the tunnel and the address are set up for you.
+
+TCP 80, 8443 and 7443 of the server must be reachable from outside. Each further computer needs one more pair (8444 and 7444, and so on). TaroBird names the ports to open and tells you which are still blocked. No website may use port 80, and the server needs access to GitHub, ghcr.io and Docker Hub. Running the same line again updates the relay.
+
+To stop using it, remove it in TaroBird first. Then delete the listed `tarobird-relay-…` containers and the files on the server:
+
+```sh
+docker ps -a --filter name=tarobird-relay
+docker rm -f NAMES_FROM_THE_LIST
+rm -rf /opt/tarobird-relay
+```
+
+The steps for a manual setup follow.
+
 ## 1. Choose an endpoint
 
 Use a fresh Linux VPS, an existing TaroBird computer and a phone. For upgrades, preserve the running service and test a copy on separate ports. Pick a DNS name pointing to the VPS or a dedicated public IPv4 with a matching trusted HTTPS certificate. Pass TLS through to the Host. Verify the SSH host key and replace `my-relay` and `relay.example.com` with your own values. Review the same revision on both machines.
