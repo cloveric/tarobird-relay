@@ -49,6 +49,20 @@ run_container() {
     --log-opt max-size=1m --log-opt max-file=3 "$@" >/dev/null
 }
 
+# Waits until a container that was just started answers.
+answers() {
+  name=$1 tries=0
+  shift
+  until "$@" >/dev/null 2>&1; do
+    tries=$((tries + 1))
+    if test "$tries" -ge 30; then
+      docker logs --tail 20 "$name" >&2 || :
+      fail "$name did not start."
+    fi
+    sleep 1
+  done
+}
+
 main() {
   test "$#" = 1 || fail 'the setup code is missing. Copy the whole line from TaroBird.'
   test "$(uname -s)" = Linux || fail 'this line belongs on your Linux server, not on this computer.'
@@ -58,7 +72,7 @@ main() {
     exec sudo sh -c "$script" tarobird-relay-setup "$1"
   fi
   case "$(uname -m)" in x86_64|amd64|aarch64|arm64) ;; *) fail "there is no relay image for $(uname -m)." ;; esac
-  for tool in base64 tar gzip awk; do command -v "$tool" >/dev/null 2>&1 || fail "$tool is missing on this server."; done
+  for tool in curl base64 tar gzip awk; do command -v "$tool" >/dev/null 2>&1 || fail "$tool is missing on this server."; done
 
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
@@ -72,9 +86,9 @@ main() {
     test -f "$tmp/in/$file" && ! test -L "$tmp/in/$file" || fail 'the setup code is damaged. Copy the whole line from TaroBird again.'
   done
   id=$(cat "$tmp/in/id")
-  name=$(cat "$tmp/in/name")
+  address=$(cat "$tmp/in/name")
   case "$id" in ''|*[!a-f0-9]*) fail 'the setup code is damaged. Copy the whole line from TaroBird again.' ;; esac
-  case "$name" in ''|[.-]*|*[!a-z0-9.-]*) fail 'the setup code is damaged. Copy the whole line from TaroBird again.' ;; esac
+  case "$address" in ''|[.-]*|*[!a-z0-9.-]*) fail 'the setup code is damaged. Copy the whole line from TaroBird again.' ;; esac
 
   command -v docker >/dev/null 2>&1 || install_docker
   docker info >/dev/null 2>&1 || fail 'Docker is installed but not running. Start it, then run this line again.'
@@ -111,7 +125,7 @@ main() {
     install -m 0400 "$tmp/in/$file" "$base/$id/config/$file"
   done
   install -m 0400 "$tmp/in/hub.csr" "$site/hub.csr"
-  printf '{"name":"%s","publicPort":%s,"tunnelPort":%s}\n' "$name" "$public" "$tunnel" >"$site/site.json"
+  printf '{"name":"%s","publicPort":%s,"tunnelPort":%s}\n' "$address" "$public" "$tunnel" >"$site/site.json"
   chown -R "$owner:$owner" "$base/$id/config" "$base/web/data"
   docker run --rm --user "$owner:$owner" --read-only --network none --cap-drop ALL \
     -v "$base/$id/config:/config:ro,Z" "$relay_image" --config /config/relay.json --check >/dev/null ||
@@ -128,15 +142,10 @@ main() {
     -p 80:8080/tcp -v "$base/web/serve.py:/serve.py:ro,Z" -v "$base/web/data:/data:Z" \
     --entrypoint python3 "$certbot_image" -u /serve.py || fail 'port 80 could not be opened.'
 
-  tries=0
-  until docker exec "$relay" /usr/local/bin/tarobird-relay --config /config/relay.json --health >/dev/null 2>&1; do
-    tries=$((tries + 1))
-    if test "$tries" -ge 20; then
-      docker logs --tail 20 "$relay" >&2 || :
-      fail 'the relay did not start.'
-    fi
-    sleep 1
-  done
+  # Not the status of this computer: the first look at it starts the request for
+  # the certificate, and that has to come from outside.
+  answers "$relay" docker exec "$relay" /usr/local/bin/tarobird-relay --config /config/relay.json --health
+  answers "$web" curl -s -o /dev/null http://127.0.0.1/
   cat <<DONE
 
 The relay is running. Go back to TaroBird, it finishes the setup by itself.
