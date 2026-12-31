@@ -1,0 +1,22 @@
+name: One-line setup
+# Runs deploy/setup.sh for real on a fresh server: Docker, both containers and a
+# certificate from Pebble, the test server of Let's Encrypt.
+on:
+  pull_request:
+    paths: [deploy/setup.sh, tests/setup.sh, .github/workflows/setup.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  setup:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: sh tests/setup.sh
