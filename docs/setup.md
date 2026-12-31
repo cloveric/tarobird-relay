@@ -4,6 +4,22 @@
 
 本指南用一台已有 TaroBird 的电脑和一台独立 Linux VPS。已有线路请先看[升级与回退](operations.md)。下面使用的 `relay.example.com`、`192.0.2.10` 和 SSH 别名 `my-relay` 都是示例。不要把真实值提交到 Git。
 
+## 一行命令安装
+
+电脑上的 TaroBird 如果在「设置 → 设备与网络 → 这台电脑 → 自己的服务器」里让你填写服务器 IP，就用这种方式，不用照下面的步骤做。填好后复制它给出的那一行，在服务器上运行，证书、隧道和地址都会自动完成。
+
+服务器要能从外面访问 TCP 80、8443 和 7443，80 端口不能被别的网站占用，还要能访问 GitHub、ghcr.io 和 Docker Hub。再运行一次同一行就是更新。
+
+不用了，先在 TaroBird 里移除，再到服务器上删除列出的 `tarobird-relay-…` 容器和文件：
+
+```sh
+docker ps -a --filter name=tarobird-relay
+docker rm -f 列出的名字
+rm -rf /opt/tarobird-relay
+```
+
+下面是手动安装的步骤。
+
 ## 1. 选线路
 
 | 已有条件 | 怎么配 |

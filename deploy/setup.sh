@@ -112,8 +112,8 @@ main() {
   fi
 
   step 'Downloading the relay'
-  docker pull -q "$relay_image" >/dev/null || docker image inspect "$relay_image" >/dev/null 2>&1 || fail 'the relay image could not be downloaded.'
-  docker pull -q "$certbot_image" >/dev/null || docker image inspect "$certbot_image" >/dev/null 2>&1 || fail 'the Certbot image could not be downloaded.'
+  docker pull -q "$relay_image" >/dev/null || docker image inspect "$relay_image" >/dev/null 2>&1 || fail 'the relay image could not be downloaded from ghcr.io.'
+  docker pull -q "$certbot_image" >/dev/null || docker image inspect "$certbot_image" >/dev/null 2>&1 || fail 'the Certbot image could not be downloaded from Docker Hub. Where Docker Hub is blocked, set up a registry mirror for Docker first, then run this line again.'
 
   step "Starting the relay on the ports $public and $tunnel"
   site=$base/web/data/sites/$id
@@ -145,7 +145,7 @@ main() {
   # Not the status of this computer: the first look at it starts the request for
   # the certificate, and that has to come from outside.
   answers "$relay" docker exec "$relay" /usr/local/bin/tarobird-relay --config /config/relay.json --health
-  answers "$web" curl -s -o /dev/null http://127.0.0.1/
+  answers "$web" curl -s --noproxy '*' -o /dev/null http://127.0.0.1/
   cat <<DONE
 
 The relay is running. Go back to TaroBird, it finishes the setup by itself.
