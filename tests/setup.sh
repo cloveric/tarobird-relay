@@ -106,5 +106,10 @@ sudo python3 -m http.server 80 --bind 0.0.0.0 >/dev/null 2>&1 &
 sleep 1
 if run "$first" 2>"$tmp/busy"; then bad 'port 80 in use was ignored'; fi
 grep -q 'port 80 is already used' "$tmp/busy" || bad 'wrong message for port 80'
+# The same on a server without Docker: hidden here, for this one run only.
+if sudo -E unshare -m sh -c 'mount --bind /dev/null "$(command -v docker)"; ! command -v docker >/dev/null || exit 0; exec sh -s -- "$1"' sh "$first" \
+  <"$setup" >"$tmp/bare" 2>&1; then bad 'port 80 in use was ignored without Docker'; fi
+grep -q 'port 80 is already used' "$tmp/bare" || { cat "$tmp/bare" >&2; bad 'wrong message for port 80 without Docker'; }
+if grep -q 'Installing Docker' "$tmp/bare"; then bad 'Docker was installed although port 80 is in use'; fi
 echo
 echo 'All checks passed.'

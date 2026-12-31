@@ -26,6 +26,10 @@ port_free() {
     awk -v port="$hex" '$4 == "0A" && substr($2, length($2) - 4) == port { found = 1 } END { exit !found }'
 }
 
+need_port_80() {
+  port_free 80 || fail 'port 80 is already used on this server, by a website for example. The certificate needs it. Free the port and run this line again, or let a Bot set up the relay beside your website: TaroBird has a button for that.'
+}
+
 install_docker() {
   step 'Installing Docker'
   if command -v apt-get >/dev/null 2>&1; then
@@ -90,13 +94,17 @@ main() {
   case "$id" in ''|*[!a-f0-9]*) fail 'the setup code is damaged. Copy the whole line from TaroBird again.' ;; esac
   case "$address" in ''|[.-]*|*[!a-z0-9.-]*) fail 'the setup code is damaged. Copy the whole line from TaroBird again.' ;; esac
 
-  command -v docker >/dev/null 2>&1 || install_docker
+  if ! command -v docker >/dev/null 2>&1; then
+    # Before Docker is installed: a server that cannot be used stays as it was.
+    need_port_80
+    install_docker
+  fi
   docker info >/dev/null 2>&1 || fail 'Docker is installed but not running. Start it, then run this line again.'
 
   relay=tarobird-relay-$id
   web=tarobird-relay-web
   if test -z "$(docker ps -q --filter "name=^$web\$")"; then
-    port_free 80 || fail 'port 80 is already used on this server, by a website for example. The certificate needs it. Free the port and run this line again, or let a Bot set up the relay beside your website: TaroBird has a button for that.'
+    need_port_80
   fi
   # A computer keeps its ports. A second computer gets the next free pair.
   public=
